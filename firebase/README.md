@@ -10,7 +10,7 @@ This directory contains the Firebase Security Rules for the 3D Interactive Tour 
 
 The rules enforce:
 - **Read access**: Public for `/availability` and `/brands/$brandId/availability` (anyone can view unit availability)
-- **Write access**: Role-gated — only authenticated users whose `/users/<uid>/role` is `admin`, `manager`, or `agent` (or `editor` where configured) may modify availability
+- **Write access**: Role-gated — only authenticated users whose `/users/<uid>/role` is `admin` or `agent` may modify availability (agents scoped to their assigned `brand` under `/brands/$brandId/availability`, and cannot delete unit records)
 - **Status validation**: Validated via RTDB string expressions (`newData.val() === 'available' || ...`) covering `available`, `reserved`, `sold`, `unavailable`
 - **Field-level validation**: Strict type, length, and key checks (`$other: false`)
 - **User data**: Users can read their own profile (`auth != null && $uid === auth.uid`), admins can read all profiles; **self-promotion of `role` is blocked** (only admins or Firebase Admin SDK can assign/change roles)
