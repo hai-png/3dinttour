@@ -11,28 +11,42 @@ A white-label progressive web application for hosting interactive 3D property to
 │
 ├── _shared/                ← App source code (never served directly)
 │   ├── index.html          ← 3D tour app (brand-agnostic)
-│   ├── sw.js               ← Service worker
+│   ├── offline.html        ← Offline fallback page
+│   ├── sw.js               ← Brand-scoped Service Worker (v14)
+│   ├── firebase-config.js  ← Shared Firebase config & brand path helpers
 │   ├── availability-system.js
 │   ├── contact-integration.js
 │   └── draco/              ← Draco decoder
 │
-├── _brands/                ← Brand source files
-│   ├── hosea/              ← Brand 1: config + media
-│   └── temer/              ← Brand 2: config + media
+├── _brands/                ← Brand source files (configs + media)
+│   ├── ayat/
+│   ├── demahope/
+│   ├── gift/
+│   ├── hosea/
+│   ├── metropolitan/
+│   └── temer/
 │
-├── hosea/                  ← Built brand 1 (standalone PWA)
-└── temer/                  ← Built brand 2 (standalone PWA)
+├── ayat/                   ← Built standalone PWAs (one per brand)
+├── demahope/
+├── gift/
+├── hosea/
+├── metropolitan/
+└── temer/
 ```
 
-Each brand folder is a **complete standalone PWA** with its own service worker scope, deployable independently to any static host.
+Each brand folder is a **complete standalone PWA** with its own service worker scope, cache namespace (`tour-<brand>-v14`), IndexedDB database (`tour-models-<brand>`), and `sw-manifest.json`, deployable independently to any static host.
 
 ## Quick Start
 
 ### Local Development
 
 ```bash
-# Build all brands
+# Build/sync all brands
 ./scripts/build-all-brands.sh
+
+# Validate configs, media references & run unit tests
+npm run validate
+npm test
 
 # Start server
 python3 -m http.server 8080
@@ -41,7 +55,11 @@ python3 -m http.server 8080
 | URL | Description |
 |---|---|
 | `http://localhost:8080/` | Brand portal |
+| `http://localhost:8080/ayat/` | Ayat Real Estate Share Company PWA |
+| `http://localhost:8080/demahope/` | Dema Hope Real Estate PWA |
+| `http://localhost:8080/gift/` | GIFT Real Estate P.L.C. PWA |
 | `http://localhost:8080/hosea/` | Hosea Real Estate PWA |
+| `http://localhost:8080/metropolitan/` | Metropolitan Real Estate PLC PWA |
 | `http://localhost:8080/temer/` | Temer Real Estate PWA |
 
 ### Adding a New Brand

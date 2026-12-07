@@ -1,7 +1,15 @@
 const fs = require('fs');
 const path = require('path');
 
-const baseDir = __dirname;
+// Accept brand directory via CLI argument (e.g. `node scripts/generate-tour-data.js hosea`),
+// defaulting to repository root instead of scripts/
+const ROOT_DIR = path.resolve(__dirname, '..');
+const targetArg = process.argv[2];
+const baseDir = targetArg ? path.resolve(ROOT_DIR, targetArg) : ROOT_DIR;
+if (!fs.existsSync(baseDir) || !fs.statSync(baseDir).isDirectory()) {
+  console.error(`Error: Target directory not found: ${baseDir}`);
+  process.exit(1);
+}
 
 // ═══════════════════════════════════════════════
 // HELPERS
@@ -41,7 +49,7 @@ const dirs = {
   projectAmenities:path.join(baseDir, 'project', 'amenities'),
   projectHero:     path.join(baseDir, 'project', 'hero-image-video'),
   projectGallery:  path.join(baseDir, 'project', 'gallery'),
-  hotspotMedia:    path.join(baseDir, 'project', 'hotspot-media'),
+  hotspotMedia:    path.join(baseDir, 'project', 'hotspots'),
 };
 
 const files = {};
@@ -824,9 +832,14 @@ console.log(`  Available:      ${statusCounts.Available}`);
 console.log(`  Reserved:       ${statusCounts.Reserved}`);
 console.log(`  Sold:           ${statusCounts.Sold}`);
 
-const withPrice = tourData.units.filter(u => u.price !== null);
+const withPrice = tourData.units.filter(u => typeof u.price === 'number' && Number.isFinite(u.price));
 console.log(`  With pricing:   ${withPrice.length}`);
-console.log(`  Price range:    ETB ${Math.min(...withPrice.map(u=>u.price)).toLocaleString()} – ${Math.max(...withPrice.map(u=>u.price)).toLocaleString()}`);
+if (withPrice.length > 0) {
+  const prices = withPrice.map(u => u.price);
+  console.log(`  Price range:    ETB ${Math.min(...prices).toLocaleString()} – ${Math.max(...prices).toLocaleString()}`);
+} else {
+  console.log('  Price range:    TBD (no priced units)');
+}
 console.log(`  With bbox:      ${tourData.units.filter(u => u.bbox).length}`);
 console.log(`  With panorama:  ${tourData.units.filter(u => u.panorama).length}`);
 

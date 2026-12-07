@@ -5,6 +5,7 @@ node_modules/
 dist/
 www/
 build/
+deploy/
 
 # Electron
 electron/dist/
@@ -22,27 +23,27 @@ pids
 *.seed
 *.pid.lock
 
-# Directory for instrumented libs
+# Coverage
 lib-cov
-
-# Coverage directory
 coverage/
 *.lcov
-
-# .nyc output
 .nyc_output
 
-# Environment variables
+# Environment variables & secrets (NEVER commit credentials)
 .env
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
+serviceAccountKey.json
+scripts/serviceAccountKey.json
+*-firebase-adminsdk-*.json
 
-# Temporary files
+# Temporary files & scrapes
 *.tmp
 *.temp
 .cache/
+temp-scrapes/
 
 # OS generated files
 .DS_Store
@@ -68,6 +69,10 @@ desktop.ini
 junit.xml
 test-results/
 
+# Python cache
+__pycache__/
+*.pyc
+
 # Misc
 repomix-output.xml
 *.blend
@@ -77,28 +82,9 @@ over.png
 unnecessary*.png
 whatshouldbe.png
 
-# GLB models — ignored everywhere except brand output folders
-*.glb
-!gift/model/*.glb
-!gift/3d-floor-plan/*.glb
-!metropolitan/model/*.glb
-!metropolitan/3d-floor-plan/*.glb
-!demahope/model/*.glb
-!demahope/3d-floor-plan/*.glb
-!ayat/model/*.glb
-!ayat/3d-floor-plan/*.glb
-!hosea/model/*.glb
-!hosea/3d-floor-plan/*.glb
-!_shared/model/*.glb
-!_shared/3d-floor-plan/*.glb
-
-# Brand output directories (build artifacts — rebuild from _shared/ + _brands/)
-/temer/
-/ayat/
-/gift/
-/hosea/
-/metropolitan/
-/demahope/
+# Standalone GLB models are tracked inside each published <brand>/ folder
+# (see AUDIT-REPORT.md). Ignore stray root/scratch GLB exports only.
+/*.glb
 
 # Screenshots and temporary images
 brave_screenshot_localhost*.png
@@ -112,7 +98,7 @@ serve.js
 # Website downloads folder
 from website/
 
-# Documentation (keep READMEs, remove others)
+# Transient markdown scratch notes
 AVAILABILITY-*.md
 CHANGES-SUMMARY.md
 LOADING-*.md
@@ -122,6 +108,3 @@ IMPLEMENTATION-*.md
 MIGRATION.md
 SETUP-*.md
 UPDATES.md
-
-# Brand build artifacts (regenerated at build time)
-sw-manifest.json

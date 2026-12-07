@@ -6,10 +6,13 @@ on:
       - 'v*'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
-    
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -20,22 +23,20 @@ jobs:
           node-version: '20'
 
       - name: Install dependencies
-        run: |
-          npm ci
+        run: npm ci
 
-      - name: Verify model file exists
+      - name: Validate multi-brand project & tests
         shell: bash
         run: |
-          ls -la model/
-          test -f model/building.glb || (echo "ERROR: model/building.glb not found!" && exit 1)
+          node scripts/validate-project.js
+          node --test tests/core.test.js
 
       - name: Build Windows portable executable
         env:
           CSC_LINK: ""
           CSC_KEY_PASSWORD: ""
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          npm run build -- --publish=never
+        run: npm run build -- --publish=never
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
@@ -45,7 +46,7 @@ jobs:
 
       - name: Create Release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
           files: dist/*.exe
           generate_release_notes: true

@@ -1,78 +1,71 @@
 /**
- * Copy all files to www folder for builds
+ * Copy public portal files and published brand PWAs to www/ for static/mobile builds.
+ * Never copies dev files, _shared/, _brands/, .github/, firebase/, tests/, or docs.
  */
 const fs = require('fs');
 const path = require('path');
 
-const ROOT_DIR = path.join(__dirname, '..');
+const ROOT_DIR = path.resolve(__dirname, '..');
 const WWW_DIR = path.join(ROOT_DIR, 'www');
+const PUBLIC_ROOT_FILES = ['index.html', 'brands.json', 'favicon.ico'];
 
-// Files to exclude from build
-const EXCLUDE = [
-  'node_modules',
-  'dist',
-  'android',
-  'ios',
-  '.git',
-  'scripts',
-  'electron',
-  'build',
-  '.qwen',
-  'www',  // Prevent recursive copying
-  'package.json',  // Don't copy dev package.json
-  'package-lock.json'
-];
-
-function copyFileSync(source, target) {
-  const targetDir = path.dirname(target);
-  if (!fs.existsSync(targetDir)) {
-    fs.mkdirSync(targetDir, { recursive: true });
+function copyDirRecursive(sourceDir, targetDir) {
+  fs.mkdirSync(targetDir, { recursive: true });
+  for (const entry of fs.readdirSync(sourceDir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue;
+    const src = path.join(sourceDir, entry.name);
+    const dst = path.join(targetDir, entry.name);
+    const stat = fs.statSync(src);
+    if (stat.isDirectory()) {
+      copyDirRecursive(src, dst);
+    } else if (stat.isFile()) {
+      fs.copyFileSync(src, dst);
+    }
   }
-  fs.copyFileSync(source, target);
 }
 
-function copyDirRecursive(sourceDir, targetDir, baseDir = sourceDir) {
-  if (!fs.existsSync(targetDir)) {
-    fs.mkdirSync(targetDir, { recursive: true });
-  }
-
-  const files = fs.readdirSync(sourceDir);
-
-  for (const file of files) {
-    const sourcePath = path.join(sourceDir, file);
-    const targetPath = path.join(targetDir, file);
-    const relativePath = path.relative(baseDir, sourcePath);
-
-    // Check if should exclude
-    if (EXCLUDE.some(ex => relativePath === ex || relativePath.startsWith(ex + '/') || relativePath.includes('/' + ex + '/'))) {
-      continue;
-    }
-
-    const stat = fs.statSync(sourcePath);
-
-    if (stat.isDirectory()) {
-      copyDirRecursive(sourcePath, targetPath, baseDir);
-    } else {
-      copyFileSync(sourcePath, targetPath);
-    }
-  }
+function getBrandIds() {
+  const registryPath = path.join(ROOT_DIR, 'brands.json');
+  if (!fs.existsSync(registryPath)) return [];
+  const data = JSON.parse(fs.readFileSync(registryPath, 'utf8'));
+  return (data.brands || [])
+    .map((b) => b.id)
+    .filter((id) => typeof id === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(id));
 }
 
 async function main() {
-  console.log('📦 Copying files to www/...\n');
+  console.log('Copying public portal and brand PWAs to www/...\n');
 
-  // Clean www directory
   if (fs.existsSync(WWW_DIR)) {
     fs.rmSync(WWW_DIR, { recursive: true, force: true });
   }
   fs.mkdirSync(WWW_DIR, { recursive: true });
 
-  // Copy all files
-  copyDirRecursive(ROOT_DIR, WWW_DIR);
+  for (const file of PUBLIC_ROOT_FILES) {
+    const src = path.join(ROOT_DIR, file);
+    if (fs.existsSync(src)) {
+      fs.copyFileSync(src, path.join(WWW_DIR, file));
+      console.log(`  + ${file}`);
+    }
+  }
 
-  console.log('✅ www/ folder ready for deployment\n');
-  const stats = fs.readdirSync(WWW_DIR);
-  console.log('Files and folders in www/:', stats.length);
+  const brands = getBrandIds();
+  for (const brand of brands) {
+    const src = path.join(ROOT_DIR, brand);
+    if (fs.existsSync(src) && fs.statSync(src).isDirectory()) {
+      copyDirRecursive(src, path.join(WWW_DIR, brand));
+      console.log(`  + ${brand}/`);
+    }
+  }
+
+  console.log(`\nwww/ ready (${brands.length} brand(s)).`);
 }
 
-main().catch(console.error);
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('copy-www failed:', err);
+    process.exit(1);
+  });
+}
+
+module.exports = { getBrandIds, copyDirRecursive };

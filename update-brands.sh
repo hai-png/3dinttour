@@ -1,7 +1,17 @@
-#!/bin/bash
-# Update brand configurations with scraped data
+#!/usr/bin/env bash
+# Legacy historical script: overwrites brand-config.json with v1.1.0 scraped snapshots.
+# Protected by --force so newer v2.x brand configurations are not accidentally downgraded.
 
-set -e
+set -euo pipefail
+
+if [ "${1:-}" != "--force" ]; then
+  echo "Refusing to overwrite current _brands/*/brand-config.json files with legacy v1.1.0 snapshots." >&2
+  echo "Edit _brands/<brand>/brand-config.json directly, or pass --force if you really want to overwrite." >&2
+  exit 1
+fi
+
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
 
 echo "=========================================="
 echo "Updating Brand Configurations"
@@ -10,7 +20,7 @@ echo "=========================================="
 # Update Dema Hope
 echo ""
 echo "Updating Dema Hope Real Estate..."
-cat > /tmp/demahope-config.json << 'EOF'
+cat > "$TMP_DIR/demahope-config.json" << 'EOF'
 {
   "version": "1.1.0",
   "brand": {
@@ -216,13 +226,13 @@ cat > /tmp/demahope-config.json << 'EOF'
 }
 EOF
 
-cp /tmp/demahope-config.json _brands/demahope/brand-config.json
+cp "$TMP_DIR/demahope-config.json" _brands/demahope/brand-config.json
 echo "✓ Dema Hope updated"
 
 # Update Metropolitan
 echo ""
 echo "Updating Metropolitan Real Estate..."
-cat > /tmp/metropolitan-config.json << 'EOF'
+cat > "$TMP_DIR/metropolitan-config.json" << 'EOF'
 {
   "version": "1.1.0",
   "brand": {
@@ -413,13 +423,13 @@ cat > /tmp/metropolitan-config.json << 'EOF'
 }
 EOF
 
-cp /tmp/metropolitan-config.json _brands/metropolitan/brand-config.json
+cp "$TMP_DIR/metropolitan-config.json" _brands/metropolitan/brand-config.json
 echo "✓ Metropolitan updated"
 
 # Update GIFT Real Estate
 echo ""
 echo "Updating GIFT Real Estate..."
-cat > /tmp/gift-config.json << 'EOF'
+cat > "$TMP_DIR/gift-config.json" << 'EOF'
 {
   "version": "1.1.0",
   "brand": {
@@ -637,7 +647,7 @@ cat > /tmp/gift-config.json << 'EOF'
 }
 EOF
 
-cp /tmp/gift-config.json _brands/gift/brand-config.json
+cp "$TMP_DIR/gift-config.json" _brands/gift/brand-config.json
 echo "✓ GIFT Real Estate updated"
 
 echo ""

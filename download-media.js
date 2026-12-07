@@ -37,62 +37,110 @@ const BRANDS = [
   }
 ];
 
-function downloadFile(url, dest) {
+const MAX_REDIRECTS = 5;
+const REQUEST_TIMEOUT_MS = 15000;
+
+function downloadFile(url, dest, redirects = 0) {
   return new Promise((resolve, reject) => {
-    const protocol = url.startsWith('https') ? https : http;
-    
-    // Create directory if it doesn't exist
+    if (redirects > MAX_REDIRECTS) {
+      return reject(new Error(`Too many redirects (${MAX_REDIRECTS}) for ${url}`));
+    }
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch (e) {
+      return reject(new Error(`Invalid URL: ${url}`));
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return reject(new Error(`Unsupported protocol: ${parsed.protocol}`));
+    }
+    const protocol = parsed.protocol === 'https:' ? https : http;
+
     const dir = path.dirname(dest);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    
-    const file = fs.createWriteStream(dest);
-    protocol.get(url, { 
-      headers: { 
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        'Accept': '*/*'
-      } 
-    }, (res) => {
-      if (res.statusCode === 301 || res.statusCode === 302) {
-        file.close();
-        return downloadFile(res.headers.location, dest).then(resolve, reject);
+
+    const req = protocol.get(parsed.href, {
+      timeout: REQUEST_TIMEOUT_MS,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; 3dinttour-asset-fetcher/1.0)',
+        'Accept': 'image/*,*/*;q=0.8'
       }
-      
+    }, (res) => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+        res.resume();
+        const nextUrl = new URL(res.headers.location, parsed.href).href;
+        return downloadFile(nextUrl, dest, redirects + 1).then(resolve, reject);
+      }
+
       if (res.statusCode !== 200) {
-        file.close();
-        fs.unlink(dest, () => {});
+        res.resume();
         return reject(new Error(`HTTP ${res.statusCode}`));
       }
-      
+
+      const contentType = String(res.headers['content-type'] || '').toLowerCase();
+      if (contentType.includes('text/html')) {
+        res.resume();
+        return reject(new Error(`Unexpected HTML response (${contentType}) instead of media`));
+      }
+
+      const file = fs.createWriteStream(dest);
       res.pipe(file);
       file.on('finish', () => {
-        file.close();
-        resolve();
+        file.close(() => resolve());
       });
-    }).on('error', (err) => {
-      file.close();
-      if (fs.existsSync(dest)) {
-        fs.unlink(dest, () => {});
-      }
-      reject(err);
+      file.on('error', (err) => {
+        file.close(() => {
+          fs.unlink(dest, () => {});
+          reject(err);
+        });
+      });
     });
+
+    req.on('timeout', () => {
+      req.destroy(new Error(`Request timed out after ${REQUEST_TIMEOUT_MS}ms`));
+    });
+    req.on('error', reject);
   });
 }
 
-async function fetchURL(url) {
+async function fetchURL(url, redirects = 0) {
   return new Promise((resolve, reject) => {
-    const protocol = url.startsWith('https') ? https : http;
-    protocol.get(url, { 
-      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' } 
+    if (redirects > MAX_REDIRECTS) {
+      return reject(new Error(`Too many redirects (${MAX_REDIRECTS}) for ${url}`));
+    }
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch (e) {
+      return reject(new Error(`Invalid URL: ${url}`));
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return reject(new Error(`Unsupported protocol: ${parsed.protocol}`));
+    }
+    const protocol = parsed.protocol === 'https:' ? https : http;
+    const req = protocol.get(parsed.href, {
+      timeout: REQUEST_TIMEOUT_MS,
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; 3dinttour-asset-fetcher/1.0)' }
     }, (res) => {
-      if (res.statusCode === 301 || res.statusCode === 302) {
-        return fetchURL(res.headers.location).then(resolve, reject);
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+        res.resume();
+        const nextUrl = new URL(res.headers.location, parsed.href).href;
+        return fetchURL(nextUrl, redirects + 1).then(resolve, reject);
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        return reject(new Error(`HTTP ${res.statusCode}`));
       }
       let data = '';
-      res.on('data', chunk => data += chunk);
+      res.on('data', chunk => { data += chunk; });
       res.on('end', () => resolve(data));
-    }).on('error', reject);
+    });
+    req.on('timeout', () => {
+      req.destroy(new Error(`Request timed out after ${REQUEST_TIMEOUT_MS}ms`));
+    });
+    req.on('error', reject);
   });
 }
 

@@ -27,20 +27,34 @@ jobs:
         with:
           lfs: false
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate configs, data & core tests
+        run: |
+          node scripts/validate-project.js
+          node --test tests/core.test.js
+
       - name: Setup Pages
         uses: actions/configure-pages@v4
 
       - name: Prepare deployment artifact
         run: |
+          set -euo pipefail
+          rm -rf deploy
           mkdir -p deploy
-          # Copy root files needed for the portal page
-          cp index.html brands.json favicon.ico package.json README.md deploy/ 2>/dev/null || true
-          # Also explicitly copy index.html and brands.json which are critical
-          cp index.html brands.json deploy/
-          # Copy brand output directories (built PWAs — self-contained)
-          for brand in gift metropolitan demahope ayat hosea temer; do
-            if [ -d "$brand" ]; then
-              cp -r "$brand" deploy/
+          touch deploy/.nojekyll
+
+          # Copy only public portal assets (never expose package.json, README, or scripts)
+          cp index.html brands.json favicon.ico deploy/
+
+          # Dynamically discover brands from brands.json and refresh sw-manifest.json
+          node -e "JSON.parse(require('fs').readFileSync('brands.json','utf8')).brands.forEach(b => console.log(b.id))" | while IFS= read -r brand; do
+            if [[ "$brand" =~ ^[a-z0-9-]+$ ]] && [ -d "$brand" ]; then
+              cp -r "$brand" "deploy/$brand"
+              python3 scripts/generate-sw-manifest.py "deploy/$brand"
             fi
           done
 

@@ -1,14 +1,31 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # GitHub Pages Build and Deploy Script
-# Prepares and deploys the project to GitHub Pages
+# Prepares and deploys the multi-brand portal and all brand PWAs to GitHub Pages.
+#
+# Usage:
+#   ./scripts/deploy-github-pages.sh [--skip-optimize] [--dry-run]
 
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 BUILD_DIR="$PROJECT_DIR/build"
-GITHUB_REPO="git@github.com:hai-png/3dinttour.git"
-BRANCH="gh-pages"
+GITHUB_REPO="${GITHUB_REPO:-git@github.com:hai-png/3dinttour.git}"
+BRANCH="${DEPLOY_BRANCH:-gh-pages}"
+SKIP_OPTIMIZE=false
+DRY_RUN=false
+
+for arg in "$@"; do
+  case "$arg" in
+    --skip-optimize) SKIP_OPTIMIZE=true ;;
+    --dry-run)       DRY_RUN=true ;;
+    *)
+      echo "Unknown option: $arg" >&2
+      echo "Usage: $0 [--skip-optimize] [--dry-run]" >&2
+      exit 1
+      ;;
+  esac
+done
 
 echo "=========================================="
 echo "  GitHub Pages Build & Deploy"
@@ -16,150 +33,89 @@ echo "=========================================="
 echo "  Project: $PROJECT_DIR"
 echo "  Repo:    $GITHUB_REPO"
 echo "  Branch:  $BRANCH"
+echo "  Dry run: $DRY_RUN"
 echo "=========================================="
 echo ""
 
-# Step 1: Run media optimization
-echo "📦 Step 1: Optimizing media files..."
-echo ""
-bash "$SCRIPT_DIR/optimize-images.sh"
-echo ""
-echo "⚠️  Skipping video optimization (videos already optimized)"
-# bash "$SCRIPT_DIR/optimize-videos.sh"  # Videos are already optimized
+# Step 1: Optional media optimization
+if [ "$SKIP_OPTIMIZE" = false ]; then
+  echo "Step 1: Optimizing media files..."
+  bash "$SCRIPT_DIR/optimize-images.sh" || echo "Warning: image optimization skipped or incomplete"
+else
+  echo "Step 1: Skipping media optimization (--skip-optimize)"
+fi
 echo ""
 
-# Step 2: Create clean build directory
-echo "📦 Step 2: Creating build directory..."
+# Step 2: Validate project configs & assets if Node is available
+if command -v node &>/dev/null && [ -f "$SCRIPT_DIR/validate-project.js" ]; then
+  echo "Step 2: Running project validation..."
+  node "$SCRIPT_DIR/validate-project.js"
+  echo ""
+fi
+
+# Step 3: Create clean build directory (only public portal + brand PWAs)
+echo "Step 3: Creating build directory..."
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR"
-
-# Copy essential files for GitHub Pages
-echo "  Copying files to build directory..."
-cp "$PROJECT_DIR/index.html" "$BUILD_DIR/"
-cp "$PROJECT_DIR/brands.json" "$BUILD_DIR/" 2>/dev/null || true
-cp "$PROJECT_DIR/icon.svg" "$BUILD_DIR/" 2>/dev/null || true
-cp "$PROJECT_DIR/icon-192.png" "$BUILD_DIR/" 2>/dev/null || true
-cp "$PROJECT_DIR/icon-512.png" "$BUILD_DIR/" 2>/dev/null || true
-cp "$PROJECT_DIR/temerlogo.png" "$BUILD_DIR/" 2>/dev/null || true
-cp "$PROJECT_DIR/tour-data.json" "$BUILD_DIR/" 2>/dev/null || true
-cp "$PROJECT_DIR/contact-config.json" "$BUILD_DIR/" 2>/dev/null || true
-
-# Copy directories
-cp -r "$PROJECT_DIR/gallery" "$BUILD_DIR/" 2>/dev/null || true
-cp -r "$PROJECT_DIR/panorama" "$BUILD_DIR/" 2>/dev/null || true
-cp -r "$PROJECT_DIR/hdr" "$BUILD_DIR/" 2>/dev/null || true
-cp -r "$PROJECT_DIR/model" "$BUILD_DIR/" 2>/dev/null || true
-cp -r "$PROJECT_DIR/2d-floor-plan" "$BUILD_DIR/" 2>/dev/null || true
-cp -r "$PROJECT_DIR/3d-floor-plan" "$BUILD_DIR/" 2>/dev/null || true
-cp -r "$PROJECT_DIR/unit-image-video" "$BUILD_DIR/" 2>/dev/null || true
-cp -r "$PROJECT_DIR/project" "$BUILD_DIR/" 2>/dev/null || true
-
-# Copy brand folders
-echo "  Copying brand folders..."
-for brand in "ayat" "demahope" "gift" "hosea" "metropolitan" "temer"; do
-    if [ -d "$PROJECT_DIR/$brand" ]; then
-        cp -r "$PROJECT_DIR/$brand" "$BUILD_DIR/"
-        echo "    - $brand"
-    fi
-done
-
-# Create manifest.json if it doesn't exist
-if [ ! -f "$BUILD_DIR/manifest.json" ]; then
-    echo "  Creating manifest.json..."
-    cat > "$BUILD_DIR/manifest.json" << 'EOF'
-{
-  "name": "3D Interactive Tour",
-  "short_name": "3DTour",
-  "description": "Interactive 3D property tour",
-  "start_url": "/",
-  "display": "standalone",
-  "background_color": "#0d1117",
-  "theme_color": "#0d1117",
-  "orientation": "landscape",
-  "icons": [
-    {
-      "src": "icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
-  ]
-}
-EOF
-fi
-
-# Create .nojekyll file to prevent Jekyll processing
 touch "$BUILD_DIR/.nojekyll"
 
-# Create CNAME file if you want custom domain (optional)
-# echo "yourdomain.com" > "$BUILD_DIR/CNAME"
+cp "$PROJECT_DIR/index.html" "$BUILD_DIR/"
+cp "$PROJECT_DIR/brands.json" "$BUILD_DIR/"
+[ -f "$PROJECT_DIR/favicon.ico" ] && cp "$PROJECT_DIR/favicon.ico" "$BUILD_DIR/"
+
+# Dynamically read brand IDs from brands.json
+echo "  Copying brand folders..."
+BRAND_IDS=()
+while IFS= read -r bid; do
+  [ -n "$bid" ] && BRAND_IDS+=("$bid")
+done < <(python3 -c 'import json, sys; print("\n".join(b["id"] for b in json.load(open(sys.argv[1], encoding="utf-8")).get("brands", [])))' "$PROJECT_DIR/brands.json")
+
+for brand in "${BRAND_IDS[@]}"; do
+  if [[ ! "$brand" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+    echo "  Skipping invalid brand id: $brand" >&2
+    continue
+  fi
+  if [ -d "$PROJECT_DIR/$brand" ]; then
+    cp -r "$PROJECT_DIR/$brand" "$BUILD_DIR/$brand"
+    python3 "$SCRIPT_DIR/generate-sw-manifest.py" "$BUILD_DIR/$brand" >/dev/null
+    echo "    - $brand (with sw-manifest.json)"
+  fi
+done
 
 echo ""
-
-# Step 3: Initialize git repo in build directory
-echo "📦 Step 3: Preparing git repository..."
-cd "$BUILD_DIR"
-
-# Initialize git if not already done
-if [ ! -d ".git" ]; then
-    git init
+if [ "$DRY_RUN" = true ]; then
+  echo "Dry run complete. Build artifact staged at: $BUILD_DIR"
+  exit 0
 fi
 
-# Configure git for GitHub Pages
-git config user.name "GitHub Actions Bot"
-git config user.email "actions@github.com"
-
-# Add all files
+# Step 4: Initialize git repo in build directory and push
+echo "Step 4: Preparing git repository..."
+cd "$BUILD_DIR"
+git init
+git config user.name "${GIT_AUTHOR_NAME:-GitHub Pages Deploy Bot}"
+git config user.email "${GIT_AUTHOR_EMAIL:-actions@github.com}"
 git add -A
 
-# Check if there are changes
 if git diff --staged --quiet; then
-    echo "  No changes to deploy."
-    exit 0
+  echo "  No changes to deploy."
+  exit 0
 fi
 
-# Commit changes
-TIMESTAMP=$(date -u +"%Y-%m-%d %H:%M:%S UTC")
+TIMESTAMP="$(date -u +"%Y-%m-%d %H:%M:%S UTC")"
 git commit -m "Deploy to GitHub Pages - $TIMESTAMP"
 
 echo ""
-
-# Step 4: Deploy to GitHub
-echo "📦 Step 4: Deploying to GitHub..."
-
-# Check if remote exists
-if ! git remote | grep -q "origin"; then
-    git remote add origin "git@$GITHUB_REPO"
+echo "Step 5: Deploying to GitHub ($GITHUB_REPO -> $BRANCH)..."
+if git remote get-url origin &>/dev/null; then
+  git remote set-url origin "$GITHUB_REPO"
 else
-    git remote set-url origin "git@$GITHUB_REPO"
+  git remote add origin "$GITHUB_REPO"
 fi
 
-# Fetch latest from origin
-git fetch origin || true
-
-# Check if gh-pages branch exists
-if git branch -r | grep -q "origin/$BRANCH"; then
-    echo "  Branch $BRANCH exists, pushing changes..."
-else
-    echo "  Creating $BRANCH branch..."
-fi
-
-# Force push to gh-pages branch
-git push -f origin HEAD:$BRANCH
+git push -f origin "HEAD:$BRANCH"
 
 echo ""
 echo "=========================================="
-echo "  ✅ Deployment Complete!"
-echo "=========================================="
-echo "  Your site will be available at:"
+echo "  Deployment Complete!"
 echo "  https://hai-png.github.io/3dinttour/"
-echo ""
-echo "  Note: It may take 1-2 minutes for"
-echo "  changes to propagate on GitHub Pages."
 echo "=========================================="

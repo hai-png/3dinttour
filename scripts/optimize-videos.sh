@@ -1,13 +1,17 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Video Optimization Script for GitHub Pages
-# Optimizes MP4 videos for web delivery
+# Optimizes MP4 videos for web delivery; keeps originals unless output is strictly smaller.
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 
-# Counters
+if ! command -v ffmpeg &>/dev/null; then
+  echo "Error: ffmpeg is required for video optimization." >&2
+  exit 1
+fi
+
 TOTAL_SAVED=0
 TOTAL_ORIGINAL=0
 PROCESSED=0
@@ -18,79 +22,67 @@ echo "=========================================="
 echo "Project directory: $PROJECT_DIR"
 echo ""
 
-# Function to get file size
 get_size() {
-    stat -c%s "$1" 2>/dev/null || echo 0
+  stat -c%s "$1" 2>/dev/null || stat -f%z "$1" 2>/dev/null || echo 0
 }
 
-# Function to format bytes
 format_size() {
-    local size=$1
-    if [ $size -ge 1048576 ]; then
-        echo "$(echo "scale=2; $size/1048576" | bc)MB"
-    elif [ $size -ge 1024 ]; then
-        echo "$(echo "scale=2; $size/1024" | bc)KB"
-    else
-        echo "${size}B"
-    fi
+  awk -v s="$1" 'BEGIN {
+    if (s >= 1048576) printf "%.2fMB", s/1048576;
+    else if (s >= 1024) printf "%.2fKB", s/1024;
+    else printf "%dB", s;
+  }'
 }
 
-# Optimize MP4 files
-echo "🔍 Optimizing MP4 video files..."
+CURRENT_TMP=""
+trap '[ -n "$CURRENT_TMP" ] && rm -f "$CURRENT_TMP"' EXIT
+
+echo "Optimizing MP4 video files..."
 while IFS= read -r -d '' file; do
-    if [ -f "$file" ]; then
-        original=$(get_size "$file")
-        filename=$(basename "$file")
-        echo -n "  Processing: $filename... "
-        
-        # Get video duration
-        duration=$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$file" 2>/dev/null || echo "0")
-        
-        # Optimize for web with good quality/size balance
-        # - H.264 codec (widely supported)
-        # - CRF 23 (good quality, reasonable size)
-        # - 720p max resolution for web
-        # - AAC audio at 128kbps
-        # - Fast start for web streaming
-        ffmpeg -y \
-            -i "$file" \
-            -c:v libx264 \
-            -crf 23 \
-            -preset medium \
-            -vf "scale='min(1280,iw)':'min(720,ih)':force_original_aspect_ratio=decrease" \
-            -c:a aac -b:a 128k \
-            -movflags +faststart \
-            -progress pipe:1 \
-            "$file.tmp" 2>/dev/null
-        
-        # Only replace if optimized is smaller or similar quality
-        optimized=$(get_size "$file.tmp")
-        if [ $optimized -lt $original ] || [ $optimized -le $((original * 110 / 100)) ]; then
-            mv "$file.tmp" "$file"
-            saved=$((original - optimized))
-            if [ $saved -gt 0 ]; then
-                TOTAL_SAVED=$((TOTAL_SAVED + saved))
-            fi
-            echo "✓ ($(format_size $optimized))"
-        else
-            rm -f "$file.tmp"
-            echo "⊘ (kept original)"
-        fi
-        
-        TOTAL_ORIGINAL=$((TOTAL_ORIGINAL + original))
-        PROCESSED=$((PROCESSED + 1))
+  original=$(get_size "$file")
+  filename=$(basename "$file")
+  echo -n "  Processing: $filename... "
+
+  # Keep .mp4 extension so ffmpeg chooses the MP4 muxer cleanly
+  tmp_file="${file%.*}.opt-tmp.mp4"
+  CURRENT_TMP="$tmp_file"
+
+  if ffmpeg -y -loglevel error \
+      -i "$file" \
+      -c:v libx264 \
+      -crf 23 \
+      -preset medium \
+      -vf "scale='min(1280,iw)':'min(720,ih)':force_original_aspect_ratio=decrease" \
+      -c:a aac -b:a 128k \
+      -movflags +faststart \
+      "$tmp_file"; then
+    optimized=$(get_size "$tmp_file")
+    if [ "$optimized" -gt 0 ] && [ "$optimized" -lt "$original" ]; then
+      mv "$tmp_file" "$file"
+      TOTAL_SAVED=$((TOTAL_SAVED + original - optimized))
+      echo "saved $(format_size $((original - optimized))) (now $(format_size "$optimized"))"
+    else
+      rm -f "$tmp_file"
+      echo "kept original ($(format_size "$original"))"
     fi
-done < <(find "$PROJECT_DIR" -path "*/node_modules" -prune -o -path "*/android" -prune -o -path "*/ios" -prune -o -type f -name "*.mp4" -print0 2>/dev/null)
+  else
+    rm -f "$tmp_file"
+    echo "failed (kept original)"
+  fi
+  CURRENT_TMP=""
+
+  TOTAL_ORIGINAL=$((TOTAL_ORIGINAL + original))
+  PROCESSED=$((PROCESSED + 1))
+done < <(find "$PROJECT_DIR" \( -path "*/.git" -o -path "*/node_modules" -o -path "*/android" -o -path "*/ios" \) -prune -o -type f -name "*.mp4" -print0)
 
 echo ""
 echo "=========================================="
 echo "  Video Optimization Complete!"
-echo "=========================================="
 echo "  Files processed: $PROCESSED"
-echo "  Original size:   $(format_size $TOTAL_ORIGINAL)"
-echo "  Space saved:     $(format_size $TOTAL_SAVED)"
-if [ $TOTAL_ORIGINAL -gt 0 ]; then
-    PERCENT=$(echo "scale=1; $TOTAL_SAVED * 100 / $TOTAL_ORIGINAL" | bc)
-    echo "  Reduction:       ${PERCENT}%"
+echo "  Original size:   $(format_size "$TOTAL_ORIGINAL")"
+echo "  Space saved:     $(format_size "$TOTAL_SAVED")"
+if [ "$TOTAL_ORIGINAL" -gt 0 ]; then
+  PERCENT=$(awk -v saved="$TOTAL_SAVED" -v orig="$TOTAL_ORIGINAL" 'BEGIN { printf "%.1f", (saved * 100) / orig }')
+  echo "  Reduction:       ${PERCENT}%"
 fi
 echo "=========================================="

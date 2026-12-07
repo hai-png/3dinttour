@@ -1,38 +1,111 @@
 #!/usr/bin/env python3
-"""Generate favicons and PWA icons from brand logos."""
-import os, json
-from PIL import Image
+"""Generate favicons and PWA icons (192x192, 512x512, multi-size .ico) from brand logos.
 
-def generate_from_logo(brand, out_dir):
-    base = os.path.dirname(os.path.abspath(__file__))
-    cfg_path = os.path.join(base, f'_brands/{brand}/brand-config.json')
-    with open(cfg_path) as f:
-        cfg = json.load(f)
-    logo_rel = cfg.get('brand', {}).get('logo', '')
-    logo_path = os.path.join(base, '_brands', brand, logo_rel)
-    if not os.path.exists(logo_path):
-        print(f"  ✗ Logo not found: {logo_path}")
-        return
-    print(f"  Source: {logo_rel} ({os.path.getsize(logo_path)/1024:.1f} KB)")
+Supports Pillow (PIL) with automatic fallback to ImageMagick `convert`.
+
+Usage:
+    python3 generate-icons.py [brand1 brand2 ...]
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+try:
+    from PIL import Image
+    HAS_PIL = True
+except ImportError:
+    HAS_PIL = False
+
+CONVERT_BIN = shutil.which('convert') or shutil.which('magick')
+
+
+def generate_with_pil(logo_path, out_dir):
     logo = Image.open(logo_path).convert('RGBA')
     bbox = logo.getbbox()
-    if bbox:
-        w, h = bbox[2]-bbox[0], bbox[3]-bbox[1]
-        side = max(w, h)
-        cx, cy = bbox[0]+w//2, bbox[1]+h//2
-        crop = (max(0,cx-side//2), max(0,cy-side//2),
-                min(logo.width,cx+side//2), min(logo.height,cy+side//2))
-        sq = logo.crop(crop)
-    else:
-        sq = logo
-    for name, size in [('icon-192.png',192),('icon-512.png',512)]:
-        sq.resize((size,size), Image.LANCZOS).save(os.path.join(out_dir,name),'PNG')
-        print(f"  ✓ {name} ({size}x{size})")
-    sq.resize((32,32), Image.LANCZOS).save(os.path.join(out_dir,'favicon.ico'),'ICO')
-    print(f"  ✓ favicon.ico (32x32)")
+    trimmed = logo.crop(bbox) if bbox else logo
+    side = max(trimmed.width, trimmed.height)
+    canvas = Image.new('RGBA', (side, side), (0, 0, 0, 0))
+    canvas.paste(trimmed, ((side - trimmed.width) // 2, (side - trimmed.height) // 2))
 
-base = os.path.dirname(os.path.abspath(__file__))
-for brand in ['demahope','metropolitan','gift','ayat']:
-    print(f"=== {brand} ===")
-    generate_from_logo(brand, os.path.join(base, f'_brands/{brand}'))
-    print()
+    for name, size in [('icon-192.png', 192), ('icon-512.png', 512)]:
+        canvas.resize((size, size), Image.LANCZOS).save(os.path.join(out_dir, name), 'PNG')
+        print(f"  + {name} ({size}x{size})")
+
+    canvas.save(
+        os.path.join(out_dir, 'favicon.ico'),
+        'ICO',
+        sizes=[(16, 16), (32, 32), (48, 48)],
+    )
+    print("  + favicon.ico (16/32/48)")
+
+
+def generate_with_imagemagick(logo_path, out_dir):
+    for name, size in [('icon-192.png', 192), ('icon-512.png', 512)]:
+        out = os.path.join(out_dir, name)
+        subprocess.run(
+            [
+                CONVERT_BIN, logo_path,
+                '-background', 'none', '-gravity', 'center',
+                '-resize', f'{size}x{size}', '-extent', f'{size}x{size}',
+                '-strip', f'PNG32:{out}',
+            ],
+            check=True,
+        )
+        print(f"  + {name} ({size}x{size})")
+
+    ico_out = os.path.join(out_dir, 'favicon.ico')
+    subprocess.run(
+        [
+            CONVERT_BIN, logo_path,
+            '-background', 'none', '-gravity', 'center',
+            '-define', 'icon:auto-resize=48,32,16',
+            '-strip', f'ICO:{ico_out}',
+        ],
+        check=True,
+    )
+    print("  + favicon.ico (16/32/48)")
+
+
+def generate_from_logo(base, brand):
+    brand_dir = os.path.join(base, '_brands', brand)
+    cfg_path = os.path.join(brand_dir, 'brand-config.json')
+    if not os.path.isfile(cfg_path):
+        print(f"  ! Config not found: {cfg_path}")
+        return
+    with open(cfg_path, encoding='utf-8') as f:
+        cfg = json.load(f)
+    logo_rel = cfg.get('brand', {}).get('logo', '')
+    logo_path = os.path.join(brand_dir, logo_rel)
+    if not os.path.isfile(logo_path):
+        print(f"  ! Logo not found: {logo_path}")
+        return
+
+    print(f"  Source: {logo_rel} ({os.path.getsize(logo_path) / 1024:.1f} KB)")
+    if HAS_PIL:
+        generate_with_pil(logo_path, brand_dir)
+    elif CONVERT_BIN:
+        generate_with_imagemagick(logo_path, brand_dir)
+    else:
+        print("  ! Neither Pillow (PIL) nor ImageMagick (convert) is installed.", file=sys.stderr)
+        sys.exit(1)
+
+
+def main():
+    base = os.path.dirname(os.path.abspath(__file__))
+    brands_root = os.path.join(base, '_brands')
+    if len(sys.argv) > 1:
+        brands = sys.argv[1:]
+    else:
+        brands = sorted(
+            d for d in os.listdir(brands_root)
+            if os.path.isdir(os.path.join(brands_root, d))
+        )
+    for brand in brands:
+        print(f"=== {brand} ===")
+        generate_from_logo(base, brand)
+
+
+if __name__ == '__main__':
+    main()

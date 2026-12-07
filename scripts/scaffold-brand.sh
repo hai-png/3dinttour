@@ -33,6 +33,11 @@ if [ -z "$BRAND_NAME" ]; then
   exit 1
 fi
 
+if [[ ! "$BRAND_NAME" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+  err "Invalid brand name '$BRAND_NAME'. Must match ^[a-z0-9][a-z0-9-]*$ (lowercase letters, digits, hyphens)."
+fi
+
+BRAND_DISPLAY="$(echo "$BRAND_NAME" | awk -F'-' '{for(i=1;i<=NF;i++) $i=toupper(substr($i,1,1)) substr($i,2)}1' OFS=' ')"
 BRAND_DIR="$BRANDS_DIR/$BRAND_NAME"
 
 if [ -d "$BRAND_DIR" ]; then
@@ -49,10 +54,11 @@ ok "Directory structure created"
 # Generate brand-config.json with placeholders
 cat > "$BRAND_DIR/brand-config.json" << EOF
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
 
   "brand": {
-    "companyName": "$(echo "$BRAND_NAME" | sed 's/-/ /g; s/\b\(.\)/\u\1/g')",
+    "companyName": "$BRAND_DISPLAY",
+    "companyShortName": "$BRAND_DISPLAY",
     "shortName": "$BRAND_NAME",
     "tagline": "Your tagline here",
     "logo": "project/logo.png",
@@ -91,9 +97,9 @@ cat > "$BRAND_DIR/brand-config.json" << EOF
   },
 
   "pwa": {
-    "name": "$(echo "$BRAND_NAME" | sed 's/-/ /g; s/\b\(.\)/\u\1/g') Property Tours",
-    "shortName": "$(echo "$BRAND_NAME" | sed 's/-/ /g; s/\b\(.\)/\u\1/g') Tours",
-    "description": "Explore properties with $(echo "$BRAND_NAME" | sed 's/-/ /g; s/\b\(.\)/\u\1/g')",
+    "name": "$BRAND_DISPLAY Property Tours",
+    "shortName": "$BRAND_DISPLAY Tours",
+    "description": "Explore properties with $BRAND_DISPLAY",
     "themeColor": "#0a1628",
     "backgroundColor": "#0a1628",
     "icon192": "icon-192.png",
@@ -122,7 +128,7 @@ cat > "$BRAND_DIR/brand-config.json" << EOF
       "enabled": true,
       "number": "+251900000000",
       "display": "+251 900 000 000",
-      "message": "Hello $(echo "$BRAND_NAME" | sed 's/-/ /g; s/\b\(.\)/\u\1/g'), I'm interested in learning more about your properties."
+      "message": "Hello $BRAND_DISPLAY, I'm interested in learning more about your properties."
     },
     "social": {
       "facebook": { "enabled": false },
@@ -273,8 +279,8 @@ cat > "$BRAND_DIR/brand-config.json" << EOF
   },
 
   "seo": {
-    "metaDescription": "Explore modern apartments with 3D interactive tours by $(echo "$BRAND_NAME" | sed 's/-/ /g; s/\b\(.\)/\u\1/g'). View unit availability, floor plans, and amenities.",
-    "offlinePageTitle": "Offline - $(echo "$BRAND_NAME" | sed 's/-/ /g; s/\b\(.\)/\u\1/g')"
+    "metaDescription": "Explore modern apartments with 3D interactive tours by $BRAND_DISPLAY. View unit availability, floor plans, and amenities.",
+    "offlinePageTitle": "Offline - $BRAND_DISPLAY"
   },
 
   "messages": {
@@ -318,9 +324,10 @@ ok "brand-config.json created"
 # Generate manifest.json
 cat > "$BRAND_DIR/manifest.json" << EOF
 {
-  "name": "$(echo "$BRAND_NAME" | sed 's/-/ /g; s/\b\(.\)/\u\1/g') Property Tours",
-  "short_name": "$(echo "$BRAND_NAME" | sed 's/-/ /g; s/\b\(.\)/\u\1/g')",
-  "description": "Explore properties with $(echo "$BRAND_NAME" | sed 's/-/ /g; s/\b\(.\)/\u\1/g')",
+  "id": "./",
+  "name": "$BRAND_DISPLAY Property Tours",
+  "short_name": "$BRAND_DISPLAY",
+  "description": "Explore properties with $BRAND_DISPLAY",
   "start_url": "./?utm_source=pwa",
   "scope": "./",
   "display": "standalone",
@@ -329,25 +336,17 @@ cat > "$BRAND_DIR/manifest.json" << EOF
   "orientation": "any",
   "categories": ["business", "lifestyle"],
   "icons": [
-    {
-      "src": "icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
 EOF
 
 ok "manifest.json created"
 
-# Generate minimal tour-data.json
+# Generate minimal tour-data.json matching shared viewer array camera schema
 cat > "$BRAND_DIR/tour-data.json" << 'EOF'
 {
   "version": 4,
@@ -367,30 +366,28 @@ cat > "$BRAND_DIR/tour-data.json" << 'EOF'
     "totalUnits": 60
   },
   "coordinates": { "lat": 9.0100, "lng": 38.7800 },
-  "defaultCamera": { "x": 0, "y": 5, "z": 25 },
-  "defaultTarget": { "x": 0, "y": 5, "z": 0 },
+  "defaultCamera": [148, 72, 118],
+  "defaultTarget": [44, 29, 13],
   "modelFile": "model/building.glb",
   "modelTransform": { "position": [0, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1] },
-  "hdri": "hdr/environment.hdr",
-  "statusColors": { "Available": "#22c55e", "Reserved": "#f59e0b", "Sold": "#ef4444" },
+  "hdri": "",
+  "statusColors": {
+    "Available": "#22c55e",
+    "Reserved": "#f59e0b",
+    "Sold": "#ef4444",
+    "Unavailable": "#64748b"
+  },
   "media": {
     "developerLogo": "project/logo.png",
     "heroImage": "",
-    "heroVideo": "project/hero-image-video/mainsowreel.mp4",
-    "projectFloorPlan": "project/floor-plans/floorplan.jpg",
+    "heroVideo": "",
+    "projectFloorPlan": "",
     "amenityImages": [],
     "amenityVideos": [],
     "environmentMaps": [],
     "buildingModel": "model/building.glb"
   },
   "nearbyAttractions": [],
-  "publicFacilities": {
-    "schools": [],
-    "hospitals": [],
-    "shopping": [],
-    "restaurants": [],
-    "transport": []
-  },
   "amenities": [],
   "features": [],
   "hotspots": [],

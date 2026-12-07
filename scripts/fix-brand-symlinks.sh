@@ -40,6 +40,14 @@ if [ -z "$BRAND_NAME" ]; then
   exit 1
 fi
 
+if [[ ! "$BRAND_NAME" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+  err "Invalid brand name '$BRAND_NAME'. Must match ^[a-z0-9][a-z0-9-]*$."
+fi
+
+if [[ ! "$REFERENCE" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+  err "Invalid reference brand name '$REFERENCE'. Must match ^[a-z0-9][a-z0-9-]*$."
+fi
+
 BRAND_DIR="$BRANDS_DIR/$BRAND_NAME"
 [ -d "$BRAND_DIR" ] || err "Brand source not found: $BRAND_DIR"
 

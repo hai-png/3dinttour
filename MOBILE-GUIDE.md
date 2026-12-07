@@ -17,20 +17,20 @@ This is a **Progressive Web App (PWA)** that works on all mobile devices. No app
 
 ## PWA Features
 
-### Service Worker (v2)
-- **Cache-first strategy** for assets
-- **Network-first** for API calls
-- **Offline fallback** for navigation
-- **Automatic cache cleanup** (old versions removed)
-- **Third-party CDN caching** for external resources
+### Service Worker (v14)
+- **Per-brand scoped cache & IndexedDB** (`tour-<brand>-v14`, `tour-models-<brand>`) so sibling brands on the same origin never collide
+- **Network-first strategy** for HTML navigation and JSON configs (`brand-config.json`, `tour-data.json`, `manifest.json`)
+- **Cache-first** for JS/CSS (with `ignoreSearch` fallback), videos, fonts, and allowlisted CDN assets
+- **Stale-while-revalidate** for images
+- **Offline fallback** (`offline.html`) for navigation
+- **Automatic cache cleanup** (old versions within the same brand scope removed)
 
 ### Cached Assets
-- `index.html` - Main application
-- `manifest.json` - PWA configuration
-- `tour-data.json` - Tour configuration
-- `icon-*.png`, `icon.svg` - App icons
-- `contact-config.json`, `contact-integration.js` - Contact form
-- `temerlogo.png` - Logo
+- `index.html`, `offline.html` - Main application & offline fallback
+- `manifest.json`, `brand-config.json`, `tour-data.json`, `sw-manifest.json` - Brand PWA & tour configuration
+- `firebase-config.js`, `availability-system.js`, `contact-integration.js` - Core app scripts
+- `icon-192.png`, `icon-512.png`, `favicon.ico` - App icons
+- Brand media & 3D models listed dynamically in `sw-manifest.json`
 
 ### App Shortcuts (Android Chrome)
 Long-press the app icon to access:
@@ -45,7 +45,7 @@ Long-press the app icon to access:
 
 1. **Start the server:**
    ```bash
-   cd "/home/gh/Downloads/New folder"
+   cd /path/to/3dinttour
    python3 -m http.server 8080
    ```
 

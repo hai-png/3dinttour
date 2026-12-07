@@ -1,18 +1,23 @@
 {
-  "name": "virtour",
-  "version": "1.0.0",
-  "description": "3D Tour with Firebase Availability Management",
+  "name": "3dinttour",
+  "version": "1.1.0",
+  "description": "Multi-brand 3D Interactive Property Tour PWA with Firebase Availability Management",
   "main": "electron/main.js",
-  "author": "Hosea Real Estate",
+  "author": "3D Property Tours",
   "license": "ISC",
   "scripts": {
     "start": "electron .",
     "build": "electron-builder --win --x64",
     "build:portable": "electron-builder --win portable --x64",
     "build:all": "electron-builder --win --x64",
+    "build:brand": "bash scripts/build-brand.sh",
+    "build:brands": "bash scripts/build-all-brands.sh",
+    "validate": "node scripts/validate-project.js",
+    "test": "node --test tests/core.test.js",
     "init-availability": "node scripts/init-availability.js",
     "generate-tour-data": "node scripts/generate-tour-data.js",
-    "serve": "npx http-server -p 8080 -c-1",
+    "copy-www": "node scripts/copy-www.js",
+    "serve": "python3 -m http.server 8080 --bind 0.0.0.0",
     "deploy": "firebase deploy --only hosting"
   },
   "keywords": [
@@ -20,10 +25,12 @@
     "realtime-database",
     "availability",
     "pwa",
-    "3d-tour"
+    "3d-tour",
+    "threejs",
+    "multi-brand"
   ],
   "build": {
-    "appId": "com.hosea.virtour",
+    "appId": "com.3dinttour.app",
     "productName": "3D Virtual Tour",
     "publish": null,
     "directories": {
@@ -31,17 +38,15 @@
     },
     "files": [
       "index.html",
-      "manifest.json",
-      "sw.js",
-      "tour-data.json",
-      "availability-system.js",
-      "firebase-config.js",
-      "contact-integration.js",
+      "brands.json",
+      "favicon.ico",
       "electron/**/*",
-      "icon-*.png",
-      "icon.svg",
-      "project/**/*",
-      "model/**/*"
+      "ayat/**/*",
+      "demahope/**/*",
+      "gift/**/*",
+      "hosea/**/*",
+      "metropolitan/**/*",
+      "temer/**/*"
     ],
     "win": {
       "target": [
@@ -50,7 +55,7 @@
           "arch": ["x64"]
         }
       ],
-      "icon": "icon-512.png"
+      "icon": "favicon.ico"
     },
     "portable": {
       "artifactName": "${productName}-Portable-${version}.${ext}"

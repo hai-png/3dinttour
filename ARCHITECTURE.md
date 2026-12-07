@@ -328,4 +328,4 @@ This architecture provides:
 - ✅ **Secure** authentication and data validation
 - ✅ **Scalable** cloud backend with Firebase
 - ✅ **Cross-platform** support (web/mobile/desktop)
-- ✅ **Progressive enhancement** (works without JS)
+- ✅ **Graceful degradation** (offline cache fallback when network or Firebase is unreachable; WebGL + JavaScript required for interactive 3D)

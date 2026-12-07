@@ -9,13 +9,14 @@ This directory contains the Firebase Security Rules for the 3D Interactive Tour 
 ### Structure
 
 The rules enforce:
-- **Read access**: Public (anyone can view availability data)
-- **Write access**: Authenticated users only
-- **Status validation**: Must be one of `['available', 'reserved', 'sold', 'unavailable']`
-- **Field-level validation**: Type checking for all properties
-- **User data**: Users can only read/write their own data (admins can read all)
-- **Settings**: Only admins can modify settings
-- **Logs**: Admins can read logs, authenticated users can write logs
+- **Read access**: Public for `/availability` and `/brands/$brandId/availability` (anyone can view unit availability)
+- **Write access**: Role-gated — only authenticated users whose `/users/<uid>/role` is `admin`, `manager`, or `agent` (or `editor` where configured) may modify availability
+- **Status validation**: Validated via RTDB string expressions (`newData.val() === 'available' || ...`) covering `available`, `reserved`, `sold`, `unavailable`
+- **Field-level validation**: Strict type, length, and key checks (`$other: false`)
+- **User data**: Users can read their own profile (`auth != null && $uid === auth.uid`), admins can read all profiles; **self-promotion of `role` is blocked** (only admins or Firebase Admin SDK can assign/change roles)
+- **Settings**: Only admins can read/modify settings
+- **Logs**: Append-only (`!data.exists()`) with `userId === auth.uid`; readable only by admins
+- **Default deny**: Unmatched root paths deny read and write (`"$other": { ".read": false, ".write": false }`)
 
 ### Deployment
 

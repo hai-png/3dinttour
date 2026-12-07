@@ -58,11 +58,11 @@ The build is configured in `package.json`:
 ```json
 {
   "build": {
-    "appId": "com.temer.virtour",
+    "appId": "com.3dinttour.app",
     "productName": "3D Virtual Tour",
     "win": {
-      "target": ["nsis"],
-      "icon": "icon-512.png"
+      "target": [{ "target": "portable", "arch": ["x64"] }],
+      "icon": "favicon.ico"
     }
   }
 }
