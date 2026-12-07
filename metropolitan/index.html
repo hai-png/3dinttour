@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -13,9 +13,8 @@
 <meta name="theme-color" content="#0a1628">
 <meta name="application-name" content="3D Property Tour">
 <meta name="description" content="Explore properties with interactive 3D tours. View availability, floor plans, and amenities.">
-<link rel="manifest" href="manifest.json?v=2">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon.ico">
-<link rel="icon" type="image/png" sizes="16x16" href="favicon.ico">
+<link rel="manifest" href="manifest.json?v=3">
+<link rel="icon" type="image/x-icon" href="favicon.ico">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
@@ -56,42 +55,94 @@
   };
   window.BRAND = JSON.parse(JSON.stringify(defaults));
 
-  fetch('brand-config.json').then(r => r.json()).then(data => {
-    // Deep merge config into defaults
-    function merge(target, source) {
-      for (const key in source) {
-        if (source[key] && typeof source[key] === 'object' && !Array.isArray(source[key])) {
-          if (!target[key]) target[key] = {};
-          merge(target[key], source[key]);
-        } else {
-          target[key] = source[key];
+  const SAFE_CSS_COLOR_RE = /^(?:#[0-9a-fA-F]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+|\.\d+))?\s*\))$/;
+  const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+  function safeCssColor(val, fallback) {
+    return typeof val === 'string' && SAFE_CSS_COLOR_RE.test(val.trim()) ? val.trim() : fallback;
+  }
+
+  function computeDarkReadableAccent(hex, lightHex) {
+    const candidate = (typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex.trim()))
+      ? hex.trim()
+      : (typeof lightHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(lightHex.trim()) ? lightHex.trim() : '#3b82f6');
+    const r = parseInt(candidate.slice(1, 3), 16);
+    const g = parseInt(candidate.slice(3, 5), 16);
+    const b = parseInt(candidate.slice(5, 7), 16);
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    if (lum >= 0.48) return candidate;
+    // Blend with white so dark primaries remain readable on dark cards (WCAG AA)
+    const mix = lum < 0.2 ? 0.62 : 0.48;
+    const nr = Math.round(r + (255 - r) * mix);
+    const ng = Math.round(g + (255 - g) * mix);
+    const nb = Math.round(b + (255 - b) * mix);
+    return '#' + [nr, ng, nb].map(v => v.toString(16).padStart(2, '0')).join('');
+  }
+
+  function merge(target, source) {
+    if (!source || typeof source !== 'object') return;
+    for (const key of Object.keys(source)) {
+      if (UNSAFE_KEYS.has(key)) continue;
+      const val = source[key];
+      if (val && typeof val === 'object' && !Array.isArray(val)) {
+        if (!target[key] || typeof target[key] !== 'object' || Array.isArray(target[key])) {
+          target[key] = {};
         }
+        merge(target[key], val);
+      } else {
+        target[key] = val;
       }
     }
-    merge(window.BRAND, data);
-    applyBrand(window.BRAND);
-  }).catch(() => {
-    console.warn('[Brand] Using defaults');
-    applyBrand(window.BRAND);
-  });
+  }
+
+  window.BRAND_UTILS = { merge, safeCssColor, computeDarkReadableAccent };
+
+  window.BRAND_READY = fetch('brand-config.json', { cache: 'no-cache' })
+    .then(r => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    })
+    .then(data => {
+      merge(window.BRAND, data);
+      applyBrand(window.BRAND);
+      window.dispatchEvent(new CustomEvent('brand-ready', { detail: window.BRAND }));
+      return window.BRAND;
+    })
+    .catch(() => {
+      console.warn('[Brand] Using defaults');
+      applyBrand(window.BRAND);
+      window.dispatchEvent(new CustomEvent('brand-ready', { detail: window.BRAND }));
+      return window.BRAND;
+    });
 
   function applyBrand(c) {
-    const t = c.theme;
-    const style = document.createElement('style');
+    const t = c.theme || defaults.theme;
+    const pri = safeCssColor(t.primary, defaults.theme.primary);
+    const priD = safeCssColor(t.primaryDark, defaults.theme.primaryDark);
+    const priL = safeCssColor(t.primaryLight, defaults.theme.primaryLight);
+    const priA = safeCssColor(t.primaryAlpha, defaults.theme.primaryAlpha);
+    const priDarkText = computeDarkReadableAccent(priL, pri);
+
+    const existingStyle = document.getElementById('brand-theme');
+    const style = existingStyle || document.createElement('style');
     style.id = 'brand-theme';
+    const d = t.dark;
+    const darkBlock = d
+      ? `[data-theme="dark"]{--bg:${safeCssColor(d.background,'#0a1628')};--card:${safeCssColor(d.card,'#132238')};--card2:${safeCssColor(d.cardAlt,'#1a2d45')};--inp:${safeCssColor(d.input,'#1f3450')};--t1:${safeCssColor(d.textPrimary,'#e8e8e8')};--t2:${safeCssColor(d.textSecondary,'#b0b8c4')};--t3:${safeCssColor(d.textMuted,'#7a8594')};--b1:${safeCssColor(d.borderLight,'rgba(255,255,255,.08)')};--b2:${safeCssColor(d.borderMedium,'rgba(255,255,255,.15)')};--pri-text:${priDarkText};}`
+      : `[data-theme="dark"]{--pri-text:${priDarkText};}`;
     style.textContent = `
       :root {
-        --pri:${t.primary};--pri-d:${t.primaryDark};--pri-l:${t.primaryLight};--pri-a:${t.primaryAlpha};
-        --ok:${t.success};--warn:${t.warning};--err:${t.error};--info:${t.info};
+        --pri:${pri};--pri-d:${priD};--pri-l:${priL};--pri-a:${priA};--pri-text:${pri};
+        --ok:${safeCssColor(t.success,'#22c55e')};--warn:${safeCssColor(t.warning,'#f59e0b')};--err:${safeCssColor(t.error,'#ef4444')};--info:${safeCssColor(t.info,'#3b82f6')};
       }
-      ${t.dark ? `[data-theme="dark"]{--bg:${t.dark.background};--card:${t.dark.card};--card2:${t.dark.cardAlt};--inp:${t.dark.input};--t1:${t.dark.textPrimary};--t2:${t.dark.textSecondary};--t3:${t.dark.textMuted};--b1:${t.dark.borderLight};--b2:${t.dark.borderMedium};}` : ''}
+      ${darkBlock}
     `;
-    document.head.appendChild(style);
+    if (!existingStyle) document.head.appendChild(style);
 
     // Update PWA meta tags
     if (c.pwa) {
       const tc = document.querySelector('meta[name="theme-color"]');
-      if (tc) tc.content = c.pwa.themeColor || '#0d1117';
+      if (tc) tc.content = safeCssColor(c.pwa.themeColor, '#0d1117');
       const at = document.querySelector('meta[name="apple-mobile-web-app-title"]');
       if (at) at.content = c.brand.shortName || '3D Tour';
       const an = document.querySelector('meta[name="application-name"]');
@@ -107,61 +158,83 @@
     // Update page title
     if (c.pwa && c.pwa.name) document.title = c.pwa.name;
 
-    // Update logo after DOM loads
-    document.addEventListener('DOMContentLoaded', () => {
+    const updateDom = () => {
       const logoImg = document.querySelector('#hdr .logo img, .logo img');
       if (logoImg && c.brand.logo) logoImg.src = c.brand.logo;
 
       const logoLink = document.querySelector('link[rel="apple-touch-icon"]');
       if (logoLink && c.pwa && c.pwa.icon192) logoLink.href = c.pwa.icon192;
 
-      // Apply all brand UI labels
       applyBrandLabels(c);
-    });
+      updateAuthDemoInfo(c);
+    };
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', updateDom, { once: true });
+    } else {
+      updateDom();
+    }
   }
 
-  // Apply brand-specific UI labels to elements with data-brand-label attributes
+  function updateAuthDemoInfo(c) {
+    const el = document.getElementById('auth-demo-info');
+    if (!el) return;
+    const users = (c && c.auth && c.auth.demoUsers) || {};
+    const emails = Object.keys(users);
+    el.textContent = emails.length
+      ? 'Demo accounts: ' + emails.join(' / ')
+      : 'Sign in with your authorized Firebase account';
+  }
+
+  // Apply brand-specific UI labels while preserving button icons
   function applyBrandLabels(c) {
     const ui = c.ui || {};
     const labels = ui.labels || {};
     const install = ui.install || {};
 
-    // Map of brand key → element ID
-    const labelMap = {
-      'detailsButton': 'open-pd',
-      'contactButton': 'open-contact',
-      'installButton': 'install-btn',
-      'adminLoginTitle': 'login-hdr-btn',
+    const iconPrefixedButtons = {
+      'detailsButton': { id: 'open-pd', icon: '📋 ' },
+      'contactButton': { id: 'open-contact', icon: '📞 ' },
+      'installButton': { id: 'install-btn', icon: '📲 ' },
+      'adminAccessTitle': { id: 'auth-title', icon: '🔐 ' }
+    };
+    for (const [key, cfg] of Object.entries(iconPrefixedButtons)) {
+      const el = document.getElementById(cfg.id);
+      if (el && labels[key]) el.textContent = cfg.icon + labels[key];
+    }
+
+    // Keep login header button compact icon with tooltip
+    const loginHdrBtn = document.getElementById('login-hdr-btn');
+    if (loginHdrBtn && labels.adminLoginTitle) {
+      loginHdrBtn.title = labels.adminLoginTitle;
+      loginHdrBtn.setAttribute('aria-label', labels.adminLoginTitle);
+    }
+
+    const plainLabels = {
       'searchPanel': 's-hdr-txt',
       'galleryLabel': 'gal-label',
       'detailsPanel': 'd-hdr-txt',
       'floorPlanTitle': 'fp-ti',
-      'panoramaTitle': 'pano-ti',
-      'adminAccessTitle': 'auth-title'
+      'panoramaTitle': 'pano-ti'
     };
-
-    for (const [key, id] of Object.entries(labelMap)) {
+    for (const [key, id] of Object.entries(plainLabels)) {
       const el = document.getElementById(id);
       if (el && labels[key]) el.textContent = labels[key];
     }
 
-    // Placeholders
     if (labels.searchPlaceholder) {
       const q = document.getElementById('q');
       if (q) q.placeholder = labels.searchPlaceholder;
     }
 
-    // Search buttons
     const sbtn = document.getElementById('sbtn');
     if (sbtn && labels.searchButton) sbtn.textContent = labels.searchButton;
     const rbtn = document.getElementById('rbtn');
     if (rbtn && labels.resetButton) rbtn.textContent = labels.resetButton;
 
-    // Enter button (will be updated again by populateIntro)
     const enterBtn = document.getElementById('intro-enter');
     if (enterBtn && labels.enterButton) enterBtn.textContent = labels.enterButton + ' →';
 
-    // Install modal
     const imTitle = document.getElementById('im-title');
     if (imTitle && install.title) imTitle.textContent = '📲 ' + install.title;
     const imDesc = document.getElementById('im-desc');
@@ -169,7 +242,6 @@
     const imBtn = document.getElementById('im-install-btn');
     if (imBtn && install.button) imBtn.textContent = '📲 ' + install.button;
 
-    // Loading text
     const fpLoadTxt = document.getElementById('fp-loading-txt');
     if (fpLoadTxt && labels.loadingFloorPlan) fpLoadTxt.textContent = labels.loadingFloorPlan;
   }
@@ -307,11 +379,11 @@ button{font-family:inherit;border:none;cursor:pointer}
 
   /* Floor plan area breakdown - 2 columns on mobile */
   .u-ab-grid{grid-template-columns:repeat(2,1fr)}
+}
 
-  /* Nearby attractions - single column on very small screens */
-  @media (max-width: 400px) {
-    .pd-nearby-grid{grid-template-columns:1fr}
-  }
+/* Nearby attractions - single column on very small screens */
+@media (max-width: 400px) {
+  .pd-nearby-grid{grid-template-columns:1fr}
 }
 
 /* Tablet optimizations */
@@ -420,7 +492,7 @@ button{font-family:inherit;border:none;cursor:pointer}
 .am-input:focus{border-color:var(--pri)}
 .am-btn{padding:10px 16px;border-radius:var(--rm);font-size:12px;font-weight:600;cursor:pointer;transition:all var(--t-f);border:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .am-btn-primary{background:linear-gradient(135deg,var(--pri),var(--pri-d));color:#fff}
-.am-btn-primary:hover{box-shadow:0 2px 10px rgba(124,179,66,.3);transform:translateY(-1px)}
+.am-btn-primary:hover{box-shadow:0 2px 10px var(--pri-a);transform:translateY(-1px)}
 .am-btn-primary:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
 .am-error{padding:8px 10px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);border-radius:var(--rm);font-size:11px;color:var(--err);margin-bottom:12px}
 .am-demo-info{margin-top:12px;padding:10px;background:var(--card2);border-radius:var(--rm);border:1px solid var(--b1);text-align:center}
@@ -523,8 +595,8 @@ button{font-family:inherit;border:none;cursor:pointer}
 #intro .intro-stat{text-align:center}
 #intro .intro-stat b{display:block;color:#fff;font-size:22px;font-weight:700}
 #intro .intro-stat small{color:rgba(255,255,255,.4);font-size:10px;text-transform:uppercase;letter-spacing:.5px}
-#intro .intro-enter{padding:14px 40px;background:linear-gradient(135deg,var(--pri),var(--pri-d));color:#fff;border-radius:var(--rl);font-size:15px;font-weight:700;letter-spacing:.5px;box-shadow:0 4px 20px rgba(124,179,66,.4);transition:all .3s}
-#intro .intro-enter:hover{transform:translateY(-2px);box-shadow:0 6px 28px rgba(124,179,66,.5)}
+#intro .intro-enter{padding:14px 40px;background:linear-gradient(135deg,var(--pri),var(--pri-d));color:#fff;border-radius:var(--rl);font-size:15px;font-weight:700;letter-spacing:.5px;box-shadow:0 4px 20px var(--pri-a);transition:all .3s}
+#intro .intro-enter:hover{transform:translateY(-2px);box-shadow:0 6px 28px var(--pri-a)}
 .intro-progress{width:200px;height:3px;background:rgba(255,255,255,.1);border-radius:2px;margin:0 auto 12px;overflow:hidden}
 .intro-progress i{display:block;height:100%;width:0%;background:var(--pri);transition:width .2s}
 .intro-pct{color:rgba(255,255,255,.3);font-size:11px;margin-bottom:20px}
@@ -582,16 +654,16 @@ button{font-family:inherit;border:none;cursor:pointer}
 .u-sub .sep{width:3px;height:3px;border-radius:50%;background:var(--t3)}
 .u-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:6px}
 .u-st{text-align:center;padding:5px 2px;background:var(--card2);border-radius:var(--rs);border:1px solid var(--b1)}
-.u-st small{display:block;font-size:7.5px;color:var(--t3);text-transform:uppercase;letter-spacing:.3px;margin-bottom:1px}.u-st b{font-size:10.5px;font-weight:600;color:var(--t1)}.u-st b.pr{color:var(--pri)}
+.u-st small{display:block;font-size:7.5px;color:var(--t3);text-transform:uppercase;letter-spacing:.3px;margin-bottom:1px}.u-st b{font-size:10.5px;font-weight:600;color:var(--t1)}.u-st b.pr{color:var(--pri-text,var(--pri))}
 .u-desc{font-size:10.5px;line-height:1.5;color:var(--t2);background:var(--card2);padding:7px;border-radius:var(--rs);border:1px solid var(--b1);margin-bottom:6px}
 .u-feats{display:flex;flex-wrap:wrap;gap:3px;margin-bottom:6px}
-.u-feat{padding:2px 6px;background:var(--pri-a);border-radius:7px;font-size:8.5px;color:var(--pri);font-weight:600}
+.u-feat{padding:2px 6px;background:var(--pri-a);border-radius:7px;font-size:8.5px;color:var(--pri-text,var(--pri));font-weight:600}
 .u-actions{display:flex;gap:4px;flex-wrap:wrap}
 .u-btn{flex:1;min-width:0;padding:6px 5px;border-radius:var(--rm);font-size:9.5px;font-weight:600;transition:all var(--t-f);display:flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap}
 .u-btn-p{background:linear-gradient(135deg,var(--pri),var(--pri-d));color:#fff}
-.u-btn-p:hover{box-shadow:0 2px 10px rgba(124,179,66,.3);transform:translateY(-1px)}
+.u-btn-p:hover{box-shadow:0 2px 10px var(--pri-a);transform:translateY(-1px)}
 .u-btn-s{background:var(--card2);color:var(--t2);border:1px solid var(--b1)}
-.u-btn-s:hover{background:var(--pri-a);color:var(--pri)}
+.u-btn-s:hover{background:var(--pri-a);color:var(--pri-text,var(--pri))}
 
 /* Preview thumbnails for floor plan & panorama */
 .u-previews{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:6px}
@@ -769,20 +841,9 @@ button{font-family:inherit;border:none;cursor:pointer}
 #fp2d .fp2d-x{position:absolute;top:14px;right:14px;width:34px;height:34px;background:rgba(255,255,255,.15);border:none;border-radius:50%;color:#fff;font-size:15px;display:flex;align-items:center;justify-content:center}
 #fp2d .fp2d-tools{position:absolute;bottom:14px;right:14px;display:flex;gap:4px}
 
-/* ═══ Responsive ═══ */
-@media(max-width:1024px){
-  #detail{width:280px}
-  #search{left:10px;bottom:10px;width:400px}
-}
+/* ═══ Responsive (consolidated mobile button overrides) ═══ */
 @media(max-width:768px){
-  #detail{width:260px;top:48px;right:6px;max-height:calc(100vh - 54px)}
-  #search{width:calc(100vw - 280px);left:6px;bottom:6px;max-width:320px}
-  #tools{left:6px;top:50%;transform:translateY(-50%);gap:5px}.tb{width:34px;height:34px;font-size:13px}
-  #gal{right:6px;bottom:6px;padding:5px 8px}.gth{width:32px;height:32px}.gmore{width:32px;height:32px;font-size:8px}.gtxt{display:none}
-  .fp-view{height:260px}
   .sr.fil{flex-direction:column}
-  #intro h1{font-size:22px}#intro .intro-stats{gap:14px}#intro .intro-stat b{font-size:18px}
-  /* Mobile fullscreen buttons */
   .lb-tools{gap:4px;padding:6px 10px}
   .lb-tool{width:34px;height:34px;font-size:12px}
   .pano-tool,.pano-fs,.pano-x{width:36px;height:36px;font-size:14px}
@@ -800,7 +861,6 @@ button{font-family:inherit;border:none;cursor:pointer}
   .pd-nearby-grid{grid-template-columns:1fr}
   .fp-view{height:200px}
   #intro h1{font-size:18px}#intro .intro-enter{padding:12px 30px;font-size:13px}
-  /* Extra small mobile fullscreen buttons */
   .lb-tools{gap:3px;padding:5px 8px}
   .lb-tool{width:32px;height:32px;font-size:11px}
   .pano-tool,.pano-fs,.pano-x{width:34px;height:34px;font-size:13px}
@@ -808,6 +868,9 @@ button{font-family:inherit;border:none;cursor:pointer}
   .hero-car .hero-fs{width:26px;height:26px;font-size:11px;top:4px;right:4px;opacity:1}
   .u-carousel .u-car-fs{width:22px;height:22px;font-size:10px;top:3px;right:36px;opacity:1}
 }
+[data-theme="dark"] .rp,[data-theme="dark"] .pd-ml,[data-theme="dark"] .u-area-toggle{color:var(--pri-text,var(--pri))}
+[data-theme="dark"] .rc.on{border-color:var(--pri-text,var(--pri))}
+canvas#c{touch-action:none}
 </style>
 </head>
 <body>
@@ -904,7 +967,7 @@ button{font-family:inherit;border:none;cursor:pointer}
   <div class="s-hdr" id="s-hdr"><div class="ic">🔍</div><span id="s-hdr-txt">Unit Search</span><button class="tog" id="s-tog">+</button></div>
   <div class="s-body">
     <div class="sr"><input class="si" id="q" data-brand-placeholder="searchPlaceholder" placeholder="Search units..."><button class="sb" id="sbtn" data-brand-label="searchButton">Search</button><button class="rb" id="rbtn" data-brand-label="resetButton">Reset</button></div>
-    <div class="sr fil"><select class="fs" id="fT"><option value="" data-brand-filter="allTypes">All Types</option></select><select class="fs" id="fS"><option value="" data-brand-filter="allStatus">All Status</option><option value="Available">Available</option><option value="Reserved">Reserved</option><option value="Sold">Sold</option></select><select class="fs" id="fF"><option value="" data-brand-filter="allFloors">All Floors</option></select></div>
+    <div class="sr fil"><select class="fs" id="fT"><option value="" data-brand-filter="allTypes">All Types</option></select><select class="fs" id="fS"><option value="" data-brand-filter="allStatus">All Status</option><option value="Available">Available</option><option value="Reserved">Reserved</option><option value="Sold">Sold</option><option value="Unavailable">Unavailable</option></select><select class="fs" id="fF"><option value="" data-brand-filter="allFloors">All Floors</option></select></div>
     <div class="rg" id="rg"></div>
   </div>
 </section>
@@ -993,9 +1056,10 @@ button{font-family:inherit;border:none;cursor:pointer}
 </div>
 -->
 
-<!-- Availability System v2.0 - Replaces auth-manager.js, firebase-service.js, availability-manager.js -->
-<script src="availability-system.js?v=2.0.3"></script>
-<script src="contact-integration.js?v=1.0.1"></script>
+<!-- Centralized Firebase config + Availability System + Contact Module -->
+<script src="firebase-config.js?v=1.1.0"></script>
+<script src="availability-system.js?v=2.1.0"></script>
+<script src="contact-integration.js?v=1.2.0"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.163.0/examples/jsm/"}}</script>
 <script type="x-shader/x-vertex" id="cloudVertexShader">
 varying vec3 vWorldPosition;
@@ -1066,15 +1130,39 @@ const AL=(()=>{
     return trk('Tour data',fetch(u).then(r=>{if(!r.ok)throw Error(`HTTP ${r.status}`);return r.json()}));
   }
   
+  function esc(v){
+    return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+  function safeUrl(u){
+    if(typeof u!=='string')return '';
+    const s=u.trim();if(!s)return '';
+    if(/^(?:\.\/)?[a-zA-Z0-9_-][a-zA-Z0-9_./%&()+-]*$/.test(s))return s;
+    try{const p=new URL(s,location.origin);if(p.protocol==='http:'||p.protocol==='https:'||p.protocol==='mailto:'||p.protocol==='tel:')return p.href;}catch(_){}
+    return '';
+  }
+  window.__tourEsc=esc;window.__tourSafeUrl=safeUrl;
+
+  function createGltfLoader(){
+    const lo=new GLTFLoader();
+    const dr=new DRACOLoader();
+    dr.setDecoderPath('./draco/');
+    // draco_decoder.js is vendored without draco_wasm_wrapper.js; use JS config for offline compatibility
+    dr.setDecoderConfig({type:'js'});
+    lo.setDRACOLoader(dr);
+    lo.setMeshoptDecoder(MeshoptDecoder);
+    return lo;
+  }
+
+  function glbRaw(u){
+    return new Promise((res,rej)=>{
+      createGltfLoader().load(u,g=>res(g),undefined,rej);
+    });
+  }
+
   function glb(u,l){
     return trk(l||'Model',new Promise((res,rej)=>{
-      const lo=new GLTFLoader();
-      const dr=new DRACOLoader();
-      dr.setDecoderPath('/draco/');
-      lo.setDRACOLoader(dr);
-      lo.setMeshoptDecoder(MeshoptDecoder);
+      const lo=createGltfLoader();
       lo.load(u,g=>res(g),xhr=>{
-        // Only update bar percentage during GLB download, not text
         if(xhr.total&&barEl()){
           const loadPct=Math.round(xhr.loaded/xhr.total*100);
           const overallPct=tot?Math.round((ld+loadPct/100)/tot*100):0;
@@ -1091,9 +1179,13 @@ const AL=(()=>{
   }
   
   function imgs(urls){
-    if(!urls?.length)return Promise.resolve([]);
-    return Promise.allSettled(urls.map(u=>new Promise((r,j)=>{
-      const i=new Image();i.crossOrigin='anonymous';i.onload=()=>{r(i);window.__imgLoaded=(window.__imgLoaded||0)+1;if(window.updateImageProgress)window.updateImageProgress(window.__imgLoaded,urls.length)};i.onerror=j;i.src=u;
+    const imgUrls=(urls||[]).filter(u=>typeof u==='string'&&u&&!/\.(mp4|webm|mov|ogg)(\?|$)/i.test(u));
+    if(!imgUrls.length){if(window.updateImageProgress)window.updateImageProgress(1,1);return Promise.resolve([]);}
+    return Promise.allSettled(imgUrls.map(u=>new Promise((r,j)=>{
+      const i=new Image();i.crossOrigin='anonymous';
+      i.onload=()=>{r(i);window.__imgLoaded=(window.__imgLoaded||0)+1;if(window.updateImageProgress)window.updateImageProgress(window.__imgLoaded,imgUrls.length)};
+      i.onerror=err=>{window.__imgLoaded=(window.__imgLoaded||0)+1;if(window.updateImageProgress)window.updateImageProgress(window.__imgLoaded,imgUrls.length);j(err)};
+      i.src=u;
     })));
   }
   
@@ -1102,15 +1194,17 @@ const AL=(()=>{
     if(window.markAppLoaded)window.markAppLoaded();
   }
   
-  return{json,glb,hdri,imgs,done,updBar};
+  return{json,glb,glbRaw,hdri,imgs,done,updBar};
 })();
 
 // ═══ ENGINE ═══
 const E=(()=>{
-let R,S,C,Ctrl,dCam,dTgt,flying=0;
+let R,S,C,Ctrl,dCam,dTgt,flying=0,sunLight=null,gndMesh=null;
 let colliders=[]; // building collision meshes
-let sky,skyUniforms,cloudMesh,cloudUniforms;
+let sky,skyUniforms,cloudMesh,cloudUniforms,cloudLayers=[];
 let sunPosition=new THREE.Vector3();
+let sceneCenter=new THREE.Vector3(0,0,0);
+let sceneRadius=80;
 
 function init(){
   const cv=document.getElementById('c');
@@ -1118,11 +1212,11 @@ function init(){
   R.setSize(innerWidth,innerHeight);R.setPixelRatio(Math.min(devicePixelRatio,2));
   R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
   R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.0;R.outputColorSpace=THREE.SRGBColorSpace;
-  S=new THREE.Scene();S.fog=new THREE.FogExp2(0x87ceeb,0.002);
-  C=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,.1,500);
-  C.position.set(100,80,100);
-  Ctrl=new OrbitControls(C,cv);Ctrl.enableDamping=true;Ctrl.dampingFactor=.06;Ctrl.minDistance=10;Ctrl.maxDistance=180;Ctrl.maxPolarAngle=Math.PI/2-.02;Ctrl.enablePan=true;
-  // Configure two-finger gesture: pinch to zoom, two-finger drag to pan
+  S=new THREE.Scene();S.fog=new THREE.FogExp2(0x87ceeb,0.0012);
+  // Far plane 5000 ensures the Sky dome (scale 2500, ±1250) is never clipped
+  C=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,0.5,5000);
+  C.position.set(140,80,140);
+  Ctrl=new OrbitControls(C,cv);Ctrl.enableDamping=true;Ctrl.dampingFactor=.06;Ctrl.minDistance=8;Ctrl.maxDistance=320;Ctrl.maxPolarAngle=Math.PI/2-.02;Ctrl.enablePan=true;
   Ctrl.touches={ONE:THREE.TOUCH.ROTATE,TWO:THREE.TOUCH.DOLLY_PAN};
   Ctrl.target.set(0,15,0);
   addEventListener('resize',()=>{C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
@@ -1131,39 +1225,67 @@ function init(){
 function configure(d){
   const jsonCam=d.defaultCamera;
   if(jsonCam){
-    // Support both array [x,y,z] and object {x,y,z} formats
     const camArr = Array.isArray(jsonCam) ? jsonCam : [jsonCam.x||0, jsonCam.y||0, jsonCam.z||0];
     const tgtArr = Array.isArray(d.defaultTarget) ? d.defaultTarget : [(d.defaultTarget?.x)||0, (d.defaultTarget?.y)||0, (d.defaultTarget?.z)||0];
     dCam=new THREE.Vector3(...camArr);dTgt=new THREE.Vector3(...tgtArr);
   }
-  
-  // Create realistic sky using Sky shader
+
   createSky();
-  
+
   S.add(new THREE.AmbientLight(0xffffff,.6));
-  const sun=new THREE.DirectionalLight(0xfff5e6,2.0);sun.position.copy(sunPosition);sun.castShadow=true;
-  sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.near=.5;sun.shadow.camera.far=100;
-  sun.shadow.camera.left=sun.shadow.camera.bottom=-40;sun.shadow.camera.right=sun.shadow.camera.top=40;sun.shadow.bias=-.0005;
-  S.add(sun);
-  const gnd=new THREE.Mesh(new THREE.PlaneGeometry(300,300),new THREE.MeshStandardMaterial({color:0x1a2a3a,roughness:.9,metalness:.05}));
-  gnd.rotation.x=-Math.PI/2;gnd.position.y=-.05;gnd.receiveShadow=true;S.add(gnd);
+  sunLight=new THREE.DirectionalLight(0xfff5e6,2.0);
+  sunLight.position.copy(sunPosition).multiplyScalar(200);
+  sunLight.castShadow=true;
+  sunLight.shadow.mapSize.set(2048,2048);
+  sunLight.shadow.camera.near=1;sunLight.shadow.camera.far=500;
+  sunLight.shadow.camera.left=sunLight.shadow.camera.bottom=-100;
+  sunLight.shadow.camera.right=sunLight.shadow.camera.top=100;
+  sunLight.shadow.bias=-.0005;
+  S.add(sunLight);
+  S.add(sunLight.target);
+  gndMesh=new THREE.Mesh(new THREE.PlaneGeometry(800,800),new THREE.MeshStandardMaterial({color:0x1a2a3a,roughness:.9,metalness:.05}));
+  gndMesh.rotation.x=-Math.PI/2;gndMesh.position.y=-.05;gndMesh.receiveShadow=true;S.add(gndMesh);
+}
+
+function updateSunForBounds(bbox){
+  if(!bbox)return;
+  const center=bbox.getCenter(new THREE.Vector3());
+  const size=bbox.getSize(new THREE.Vector3());
+  const maxDim=Math.max(size.x,size.y,size.z,20);
+  sceneCenter.copy(center);
+  sceneRadius=maxDim;
+  if(sunLight){
+    sunLight.target.position.copy(center);
+    sunLight.target.updateMatrixWorld();
+    sunLight.position.copy(center).addScaledVector(sunPosition,maxDim*2.5);
+    const pad=maxDim*0.9;
+    sunLight.shadow.camera.left=-pad;sunLight.shadow.camera.right=pad;
+    sunLight.shadow.camera.top=pad;sunLight.shadow.camera.bottom=-pad;
+    sunLight.shadow.camera.near=1;sunLight.shadow.camera.far=maxDim*6;
+    sunLight.shadow.camera.updateProjectionMatrix();
+  }
+  if(gndMesh){
+    gndMesh.position.x=center.x;
+    gndMesh.position.z=center.z;
+    gndMesh.position.y=Math.min(bbox.min.y-0.05,-0.05);
+  }
+  if(Ctrl){
+    Ctrl.maxDistance=Math.max(250,maxDim*3.5);
+  }
 }
 
 function createSky(){
-  // Remove existing sky if present
   if(sky){S.remove(sky);sky=null;}
 
-  // Building bounds: ~46 x 91 x 151 units - scale sky accordingly
   sky=new Sky();sky.scale.setScalar(2500);
+  sky.material.fog=false;
 
-  // Sky shader uniforms with realistic atmospheric parameters
   skyUniforms=sky.material.uniforms;
   skyUniforms['turbidity'].value=10.0;
   skyUniforms['rayleigh'].value=2.5;
   skyUniforms['mieCoefficient'].value=0.005;
   skyUniforms['mieDirectionalG'].value=0.8;
 
-  // Sun position
   const phi=THREE.MathUtils.degToRad(90-50);
   const theta=THREE.MathUtils.degToRad(180-45);
   sunPosition.setFromSphericalCoords(1,phi,theta);
@@ -1175,8 +1297,9 @@ function createSky(){
 }
 
 function createClouds(){
-  // Cloud layer scaled for building (~150 units tall)
-  const cloudGeo=new THREE.PlaneGeometry(600,600,128,128);
+  cloudLayers=[];
+  // Flat procedural shader plane needs only 1x1 segments (saves ~98,300 triangles)
+  const cloudGeo=new THREE.PlaneGeometry(900,900,1,1);
   const cloudMat=new THREE.ShaderMaterial({
     vertexShader:document.getElementById('cloudVertexShader').textContent,
     fragmentShader:document.getElementById('cloudFragmentShader').textContent,
@@ -1194,26 +1317,31 @@ function createClouds(){
   });
 
   cloudMesh=new THREE.Mesh(cloudGeo,cloudMat);
-  cloudMesh.position.set(0,120,0); // Cloud height above building
+  cloudMesh.position.set(0,160,0);
   cloudMesh.rotation.x=-Math.PI/2;
   cloudUniforms=cloudMat.uniforms;
+  cloudLayers.push({uniforms:cloudMat.uniforms,speedMul:1.0});
   S.add(cloudMesh);
 
-  // Add cloud layers
   for(let i=1;i<=2;i++){
-    const layer=new THREE.Mesh(cloudGeo.clone(),cloudMat.clone());
-    layer.position.set(0,120+i*30,0);
+    const matClone=cloudMat.clone();
+    const layer=new THREE.Mesh(cloudGeo,matClone);
+    layer.position.set(0,160+i*35,0);
     layer.rotation.x=-Math.PI/2;
-    layer.scale.setScalar(1+i*0.15);
-    const layerUniforms=layer.material.uniforms;
-    layerUniforms['density'].value=0.35-i*0.1;
-    layerUniforms['coverage'].value=0.5+i*0.1;
+    layer.scale.setScalar(1+i*0.18);
+    matClone.uniforms['density'].value=0.35-i*0.1;
+    matClone.uniforms['coverage'].value=0.5+i*0.1;
+    cloudLayers.push({uniforms:matClone.uniforms,speedMul:1.0+i*0.25});
     S.add(layer);
   }
 }
 
+let cloudSpeed=1.0;
 function updateClouds(time){
-  if(cloudUniforms){cloudUniforms['time'].value=time*0.001*cloudSpeed;}
+  const t=time*0.001*cloudSpeed;
+  for(let i=0;i<cloudLayers.length;i++){
+    cloudLayers[i].uniforms['time'].value=t*cloudLayers[i].speedMul;
+  }
 }
 
 function updateSkyParams(turbidity,rayleigh,mieCoeff,mieG,elevation,azimuth,exposure){
@@ -1222,22 +1350,23 @@ function updateSkyParams(turbidity,rayleigh,mieCoeff,mieG,elevation,azimuth,expo
   skyUniforms['rayleigh'].value=rayleigh;
   skyUniforms['mieCoefficient'].value=mieCoeff;
   skyUniforms['mieDirectionalG'].value=mieG;
-  
-  // Update sun position
+
   const phi=THREE.MathUtils.degToRad(90-elevation);
   const theta=THREE.MathUtils.degToRad(180-azimuth);
   sunPosition.setFromSphericalCoords(1,phi,theta);
   skyUniforms['sunPosition'].value.copy(sunPosition);
-  
-  // Update renderer exposure
+
   R.toneMappingExposure=exposure;
-  
-  // Update sun light direction
-  const sunLight=S.children.find(c=>c.isDirectionalLight);
-  if(sunLight){sunLight.position.copy(sunPosition);sunLight.target.position.set(0,0,0);sunLight.target.updateMatrixWorld();}
-  
-  // Update cloud shader sun direction
-  if(cloudUniforms){cloudUniforms['sunDirection'].value.copy(sunPosition);}
+
+  if(sunLight){
+    sunLight.position.copy(sceneCenter).addScaledVector(sunPosition,sceneRadius*2.5);
+    sunLight.target.position.copy(sceneCenter);
+    sunLight.target.updateMatrixWorld();
+  }
+
+  for(let i=0;i<cloudLayers.length;i++){
+    cloudLayers[i].uniforms['sunDirection'].value.copy(sunPosition);
+  }
 }
 
 function updateCloudParams(density,coverage,speed,height,fogDensity){
@@ -1265,7 +1394,6 @@ function updateCloudParams(density,coverage,speed,height,fogDensity){
   cloudSpeed=speed;
 }
 
-let cloudSpeed=1.0;
 
 function setEnv(tex){
   // When using sky shader, we don't need HDRI environment
@@ -1321,10 +1449,10 @@ function flyTo(pos,look,dur=CFG.flyDur){
           const p=Math.min((now-t0)/halfDur,1),e=ease(p);
           C.position.lerpVectors(sp,phase1,e);Ctrl.target.lerpVectors(st,look,e*.5);Ctrl.update();
           if(p<1)requestAnimationFrame(step1);
-          else{const t1=performance.now();
+          else{const t1=performance.now();const midTarget=Ctrl.target.clone();
             (function step2(now2){
               const p2=Math.min((now2-t1)/(dur-halfDur),1),e2=ease(p2);
-              C.position.lerpVectors(phase1,pos,e2);Ctrl.target.lerpVectors(Ctrl.target.clone(),look,.5+e2*.5);Ctrl.update();
+              C.position.lerpVectors(phase1,pos,e2);Ctrl.target.lerpVectors(midTarget,look,e2);Ctrl.update();
               if(p2<1)requestAnimationFrame(step2);else{flying=0;Ctrl.enabled=true;res();}
             })(t1);}
         })(t0);
@@ -1343,18 +1471,17 @@ function flyTo(pos,look,dur=CFG.flyDur){
   });
 }
 
-function zoom(d){const dir=new THREE.Vector3();C.getWorldDirection(dir);const nv=C.position.clone().add(dir.multiplyScalar(d*CFG.zoomStep));const dist=nv.distanceTo(Ctrl.target);if(dist>=10&&dist<=180){
-  // Collision check using building bbox mesh or colliders to restrict zooming into building
+function zoom(d){const dir=new THREE.Vector3();C.getWorldDirection(dir);const nv=C.position.clone().add(dir.clone().multiplyScalar(d*CFG.zoomStep));const dist=nv.distanceTo(Ctrl.target);const maxD=Ctrl?Ctrl.maxDistance:320;if(dist>=8&&dist<=maxD){
   if(d>0&&colliders.length){const rc=new THREE.Raycaster(C.position.clone(),dir.normalize(),0,CFG.zoomStep);const h=rc.intersectObjects(colliders,true);if(h.length)return;}
   C.position.copy(nv);
 }}
+function getDefaultCam(){return dCam?dCam.clone():null;}
+function setDefaultView(pos,tgt){if(pos)dCam=pos.clone();if(tgt)dTgt=tgt.clone();}
 function resetView(){
-  // Use the stored default camera position
   if(dCam && dTgt){
     return flyTo(dCam.clone(),dTgt.clone());
   }
-  // Fallback to initial position
-  return flyTo(new THREE.Vector3(100,80,100),new THREE.Vector3(0,15,0));
+  return flyTo(new THREE.Vector3(140,80,140),new THREE.Vector3(0,15,0));
 }
 
 const _pv=new THREE.Vector3();
@@ -1387,7 +1514,7 @@ function isOccluded(pos){
 }
 
 function render(time){Ctrl.update();updateClouds(time);R.render(S,C);}
-return{init,configure,setEnv,setFallbackBg,flyTo,zoom,resetView,project,isOccluded,render,addCollider,isFlying:()=>flying,scene:()=>S,camera:()=>C,controls:()=>Ctrl,renderer:()=>R,updateClouds,updateSkyParams,updateCloudParams};
+return{init,configure,setEnv,setFallbackBg,flyTo,zoom,resetView,getDefaultCam,setDefaultView,updateSunForBounds,project,isOccluded,render,addCollider,isFlying:()=>flying,scene:()=>S,camera:()=>C,controls:()=>Ctrl,renderer:()=>R,updateClouds,updateSkyParams,updateCloudParams};
 })();
 
 // ═══ MODEL + AUTO-TAG ═══
@@ -1446,10 +1573,11 @@ function load(gltf){
         // Partial match: check if hotspot label is contained in mesh name
         if(normHLabel&&normHLabel.length>3&&(normN.includes(normHLabel)||normG.includes(normHLabel)))return true;
         
-        // Split into words and check if all words match (handles "Green Terrace" vs "green_terrace")
-        const labelWords=normHLabel.split(/[\s_\-]+/).filter(w=>w.length>2);
-        const meshNameWords=normN.split(/[\s_\-]+/).filter(w=>w.length>2);
-        const gNameWords=normG.split(/[\s_\-]+/).filter(w=>w.length>2);
+        // Split RAW labels/names into words BEFORE norm() strips separators
+        const splitWords=s=>String(s||'').toLowerCase().split(/[\s_\-\.]+/).filter(w=>w.length>2);
+        const labelWords=splitWords(h.label);
+        const meshNameWords=splitWords(nName);
+        const gNameWords=splitWords(gName);
         const allMeshWords=[...meshNameWords,...gNameWords];
         
         if(labelWords.length>1){
@@ -1529,38 +1657,44 @@ function load(gltf){
     colMesh.position.copy(center);E.scene().add(colMesh);E.addCollider(colMesh);
   }
 
-  // Set camera position after model loads using building_bbox mesh
-  if(buildingBBox&&!E.isFlying()){
-    const center=buildingBBox.getCenter(new THREE.Vector3());
-    const size=buildingBBox.getSize(new THREE.Vector3());
-    const maxDim=Math.max(size.x,size.y,size.z);
+  // Fit shadows, ground plane, and camera framing to building_bbox
+  const cfgCam=E.getDefaultCam();
+  if(buildingBBox){
+    E.updateSunForBounds(buildingBBox);
+    if(!E.isFlying()){
+      const center=buildingBBox.getCenter(new THREE.Vector3());
+      const size=buildingBBox.getSize(new THREE.Vector3());
+      const maxDim=Math.max(size.x,size.y,size.z,20);
+      const idealDist=maxDim*1.55;
+      let camPos;
 
-    if(dCam){
-      // Use defaultCamera as absolute offsets from building center (in world units)
-      // dCam = [xOffset, yOffset, zOffset] in absolute world units
-      const camX=center.x+dCam.x;
-      const camY=center.y+dCam.y;
-      const camZ=center.z+dCam.z;
-      const camPos=new THREE.Vector3(camX,camY,camZ);
+      if(cfgCam && cfgCam.lengthSq()>0.001){
+        // If defaultCamera is a small ratio/direction vector (e.g. [1,1,1] or [0,5,25])
+        // smaller than the building, scale it outward so the camera never lands inside the model.
+        const dist=cfgCam.length();
+        if(dist < maxDim*0.9){
+          const dir=cfgCam.clone().normalize();
+          if(dir.y < 0.25) dir.y=0.35;
+          dir.normalize();
+          camPos=center.clone().addScaledVector(dir,idealDist);
+        }else{
+          camPos=center.clone().add(cfgCam);
+        }
+      }else{
+        camPos=new THREE.Vector3(center.x+idealDist*0.75,center.y+idealDist*0.42,center.z+idealDist*0.75);
+      }
+
+      camPos.y=Math.max(camPos.y,buildingBBox.min.y+12);
       E.camera().position.copy(camPos);
       E.controls().target.copy(center);
-      dCam=camPos.clone();
-      dTgt=center.clone();
-    }else{
-      // Compute a good viewing distance based on building bbox
-      const dist=maxDim*1.8;
-      const camPos=new THREE.Vector3(center.x+dist,center.y+dist*.5,center.z+dist);
-      E.camera().position.copy(camPos);
-      E.controls().target.copy(center);
-      dCam=camPos.clone();
-      dTgt=center.clone();
+      E.controls().update();
+      E.setDefaultView(camPos,center);
     }
-  } else {
-    // Fallback: set a default camera position even without bbox
-    if(dCam && !E.isFlying()){
-      E.camera().position.copy(dCam);
-      E.controls().target.set(0, 15, 0);
-    }
+  } else if(cfgCam && !E.isFlying()){
+    E.camera().position.copy(cfgCam);
+    E.controls().target.set(0,15,0);
+    E.controls().update();
+    E.setDefaultView(cfgCam,new THREE.Vector3(0,15,0));
   }
 
   return root;
@@ -1582,14 +1716,36 @@ return{load,fallback,map,hsMap:()=>hsMap,bbox:()=>buildingBBox};
 
 // ═══ UNITS ═══
 const U=(()=>{
-const meshes=[];let sel=null;const rc=new THREE.Raycaster(),ms=new THREE.Vector2();
-function build(){const sc=TD.statusColors||{Available:'#22c55e',Reserved:'#f59e0b',Sold:'#ef4444'};
+const meshes=[];let sel=null,downX=0,downY=0;const rc=new THREE.Raycaster(),ms=new THREE.Vector2();
+const defaultStatusColors={Available:'#22c55e',Reserved:'#f59e0b',Sold:'#ef4444',Unavailable:'#64748b'};
+function statusHex(st){const sc=TD.statusColors||{};return sc[st]||defaultStatusColors[st]||'#22c55e';}
+function build(){
   TD.units.forEach(u=>{
-    if(u._mesh){const ov=u._mesh.clone();ov.material=new THREE.MeshBasicMaterial({color:new THREE.Color(sc[u.status]||'#22c55e'),transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide});ov.userData={id:u.id,unit:u,isOv:true};ov.renderOrder=999;E.scene().add(ov);meshes.push(ov);u._mesh.userData={id:u.id,unit:u};meshes.push(u._mesh);}
-    else if(u.bbox){const mn=new THREE.Vector3(...u.bbox.min),mx=new THREE.Vector3(...u.bbox.max);const sz=new THREE.Vector3().subVectors(mx,mn),ct=new THREE.Vector3().addVectors(mn,mx).multiplyScalar(.5);const col=sc[u.status]||'#22c55e';const mat=new THREE.MeshBasicMaterial({color:new THREE.Color(col),transparent:true,opacity:.14,depthWrite:false});const m=new THREE.Mesh(new THREE.BoxGeometry(sz.x,sz.y,sz.z),mat);m.position.copy(ct);m.userData={id:u.id,unit:u};m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:new THREE.Color(col),transparent:true,opacity:.4})));E.scene().add(m);meshes.push(m);}
+    if(u._mesh){const ov=u._mesh.clone();ov.material=new THREE.MeshBasicMaterial({color:new THREE.Color(statusHex(u.status)),transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide});ov.userData={id:u.id,unit:u,isOv:true};ov.renderOrder=999;E.scene().add(ov);meshes.push(ov);u._mesh.userData={id:u.id,unit:u};meshes.push(u._mesh);}
+    else if(u.bbox){const mn=new THREE.Vector3(...u.bbox.min),mx=new THREE.Vector3(...u.bbox.max);const sz=new THREE.Vector3().subVectors(mx,mn),ct=new THREE.Vector3().addVectors(mn,mx).multiplyScalar(.5);const col=statusHex(u.status);const mat=new THREE.MeshBasicMaterial({color:new THREE.Color(col),transparent:true,opacity:.14,depthWrite:false});const m=new THREE.Mesh(new THREE.BoxGeometry(sz.x,sz.y,sz.z),mat);m.position.copy(ct);m.userData={id:u.id,unit:u};m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:new THREE.Color(col),transparent:true,opacity:.4})));E.scene().add(m);meshes.push(m);}
   });
 }
-function onClick(e){if(E.isFlying())return;ms.x=(e.clientX/innerWidth)*2-1;ms.y=-(e.clientY/innerHeight)*2+1;rc.setFromCamera(ms,E.camera());const h=rc.intersectObjects(meshes,false);if(h.length){const ud=h[0].object.userData;if(ud.unit)select(ud.unit);}}
+function refreshColors(){
+  meshes.forEach(m=>{
+    const u=m.userData?.unit;
+    if(!u)return;
+    const col=new THREE.Color(statusHex(u.status));
+    if(m.userData.isOv&&m.material?.color){m.material.color.copy(col);}
+    else if(m.material?.transparent&&m.material?.color){
+      m.material.color.copy(col);
+      m.children.forEach(ch=>{if(ch.isLineSegments&&ch.material?.color)ch.material.color.copy(col);});
+    }
+  });
+}
+function onPointerDown(e){downX=e.clientX;downY=e.clientY;}
+function onClick(e){
+  if(E.isFlying())return;
+  // Ignore orbit/pan drags (>5px pointer travel)
+  if(Math.hypot(e.clientX-downX,e.clientY-downY)>5)return;
+  ms.x=(e.clientX/innerWidth)*2-1;ms.y=-(e.clientY/innerHeight)*2+1;rc.setFromCamera(ms,E.camera());
+  const h=rc.intersectObjects(meshes,false);
+  if(h.length){const ud=h[0].object.userData;if(ud.unit)select(ud.unit);}
+}
 function select(unit){
   desel();sel=unit;
   meshes.forEach(m=>{if(m.userData.id===unit.id){if(m.userData.isOv)m.material.opacity=.28;else if(m.material.transparent)m.material.opacity=.32;}});
@@ -1629,7 +1785,7 @@ function select(unit){
 }
 function desel(){sel=null;meshes.forEach(m=>{if(m.userData.isOv)m.material.opacity=0;else if(m.material.transparent&&m.userData.unit)m.material.opacity=.14;});}
 function reset(){desel();HS.clear();Srch.reset();E.resetView();}
-return{build,onClick,select,desel,sel:()=>sel,reset};
+return{build,refreshColors,onPointerDown,onClick,select,desel,sel:()=>sel,reset};
 })();
 
 // ═══ HOTSPOTS ═══
@@ -1642,36 +1798,41 @@ function build(){
   // Get auto-tagged hotspots from model
   const meshHotspots=new Map();
   Mdl.hsMap().forEach((v,k)=>{
-    // Store by normalized label for matching
     const normLabel=v.label.toLowerCase().replace(/[\s_\-\.]/g,'');
     meshHotspots.set(normLabel,v);
-    // Also store by mesh name
     meshHotspots.set(k.toLowerCase(),v);
   });
 
   // Update existing hotspots with mesh positions when available
   allHS.forEach(h=>{
-    // Try to find matching mesh hotspot by label or id
-    const normHLabel=h.label.toLowerCase().replace(/[\s_\-\.]/g,'');
+    const normHLabel=String(h.label||'').toLowerCase().replace(/[\s_\-\.]/g,'');
     const meshHS=meshHotspots.get(normHLabel)||meshHotspots.get(h.id?.toLowerCase());
     if(meshHS&&meshHS.position){
-      // Use mesh position for this hotspot
       h.position=meshHS.position;
     }
   });
 
-  // Add hotspots that only exist in the model (not in JSON)
-  meshHotspots.forEach((v,k)=>{
-    if(k.startsWith('label:'))return; // Skip duplicate label keys
-    const existing=allHS.find(h=>h.label.toLowerCase()===v.label.toLowerCase()||h.id===k);
+  // Add hotspots that only exist in the model (deduplicated by mesh instance)
+  const seenMeshes=new Set();
+  Mdl.hsMap().forEach((v,k)=>{
+    if(k.startsWith('label:'))return;
+    if(v.mesh&&seenMeshes.has(v.mesh))return;
+    if(v.mesh)seenMeshes.add(v.mesh);
+    const normV=v.label.toLowerCase().replace(/[\s_\-\.]/g,'');
+    const existing=allHS.find(h=>String(h.label||'').toLowerCase().replace(/[\s_\-\.]/g,'')===normV||h.id===k);
     if(!existing){
       allHS.push({id:k,label:v.label,description:'',position:v.position,color:'#3b82f6',icon:'📍',images:[],type:'amenity',meshName:v.meshName});
     }
   });
 
+  const esc=window.__tourEsc;
+  box.replaceChildren();
+  items.length=0;
   allHS.forEach(h=>{
+    if(!Array.isArray(h.position)||h.position.length<3)return;
     const el=document.createElement('div');el.className='hs-m';
-    el.innerHTML=`<div class="hs-dome" style="background:${h.color||'#3b82f6'}">${h.icon||'📍'}</div><div class="hs-lbl">${h.label}</div>`;
+    const safeColor=/^#[0-9a-fA-F]{3,8}$/.test(h.color||'')?h.color:'#3b82f6';
+    el.innerHTML=`<div class="hs-dome" style="background:${safeColor}">${esc(h.icon||'📍')}</div><div class="hs-lbl">${esc(h.label)}</div>`;
     el.onclick=()=>selectHS(h);box.appendChild(el);
     items.push({el,pos:new THREE.Vector3(...h.position),data:h});
   });
@@ -1679,67 +1840,66 @@ function build(){
 function update(){items.forEach(({el,pos})=>{
   const p=E.project(pos);
   if(!p||p.x<-40||p.x>innerWidth+40||p.y<-40||p.y>innerHeight+40){el.style.display='none';return;}
-  // Occlusion test
   const occluded=E.isOccluded(pos);
   el.classList.toggle('occluded',occluded);
   el.style.display='block';el.style.left=p.x+'px';el.style.top=p.y+'px';el.style.transform='translate(-50%,-50%)';
 });}
 function selectHS(h){
-  // Clear previous selection
+  clear();
   items.forEach(({el,data})=>el.classList.toggle('sel',data.id===h.id));
   U.desel();Srch.hl(null);
-  
-  // Find and highlight the hotspot mesh
-  const bldgBBox=Mdl.bbox();
+
   const hp=new THREE.Vector3(...h.position);
-  
-  // Find mesh by label or id and highlight it
-  const normHLabel=h.label.toLowerCase().replace(/[\s_\-\.]/g,'');
-  const meshData=Mdl.hsMap().get(normHLabel)||Mdl.hsMap().get(h.id?.toLowerCase());
-  
+  const normHLabel=String(h.label||'').toLowerCase().replace(/[\s_\-\.]/g,'');
+  const meshData=Mdl.hsMap().get('label:'+normHLabel)||Mdl.hsMap().get(normHLabel)||Mdl.hsMap().get(h.id)||Mdl.hsMap().get(h.meshName);
+
   if(meshData?.mesh){
-    // Highlight the mesh by making it visible and pulsing
     const mesh=meshData.mesh;
-    mesh.visible=true;
-    mesh.material=mesh.material.clone();
-    mesh.material.transparent=true;
-    mesh.material.opacity=0.6;
-    mesh.material.color=new THREE.Color(h.color||'#3b82f6');
-    mesh.renderOrder=100;
-    
-    // Store original material for restoration
     if(!mesh.userData.origMaterial){
-      mesh.userData.origMaterial=mesh.material.clone();
-      mesh.userData.origMaterial.opacity=0;
-      mesh.userData.origMaterial.visible=false;
+      mesh.userData.origMaterial=mesh.material;
     }
-    
-    // Animate pulse effect
+    if(mesh.userData.hlMaterial){
+      mesh.userData.hlMaterial.dispose();
+    }
+    const hlMat=mesh.userData.origMaterial.clone();
+    hlMat.transparent=true;
+    hlMat.opacity=0.6;
+    if(hlMat.color)hlMat.color=new THREE.Color(h.color||'#3b82f6');
+    mesh.material=hlMat;
+    mesh.userData.hlMaterial=hlMat;
+    mesh.visible=true;
+    mesh.renderOrder=100;
+
+    const pulseToken=Symbol('pulse');
+    mesh.userData._pulseToken=pulseToken;
     let phase=0;
     const pulse=()=>{
-      if(mesh.userData!==h._pulseData){phase=0;return;}
+      if(mesh.userData._pulseToken!==pulseToken||!mesh.visible)return;
       phase+=0.1;
-      mesh.material.opacity=0.4+Math.sin(phase)*0.2;
-      if(phase<Math.PI*2)requestAnimationFrame(pulse);
+      hlMat.opacity=0.4+Math.sin(phase)*0.2;
+      if(phase<Math.PI*4)requestAnimationFrame(pulse);
     };
-    mesh.userData._pulseData=h;
     pulse();
   }
-  
-  E.flyTo(hp.clone().add(new THREE.Vector3(5,5,10)),hp);
+
+  E.flyTo(hp.clone().add(new THREE.Vector3(12,10,18)),hp);
   UI.expandDet();UI.showHS(h);
 }
 function clear(){
   items.forEach(({el})=>el.classList.remove('sel'));
-  // Restore all hotspot meshes to hidden state
-  Mdl.hsMap().forEach((v,k)=>{
-    if(v.mesh){
-      // Hide the mesh
-      v.mesh.visible=false;
-      // Reset material if we have stored original
-      if(v.mesh.userData.origMaterial){
-        v.mesh.material=v.userData.origMaterial;
-      }
+  const restored=new Set();
+  Mdl.hsMap().forEach((v)=>{
+    const m=v.mesh;
+    if(!m||restored.has(m))return;
+    restored.add(m);
+    m.userData._pulseToken=null;
+    m.visible=false;
+    if(m.userData.origMaterial){
+      m.material=m.userData.origMaterial;
+    }
+    if(m.userData.hlMaterial){
+      m.userData.hlMaterial.dispose();
+      m.userData.hlMaterial=null;
     }
   });
 }
@@ -1754,21 +1914,31 @@ function init(){
   const floors=[...new Set(TD.units.map(u=>u.floor))].sort((a,b)=>a-b);const fS=document.getElementById('fF');floors.forEach(f=>{const o=document.createElement('option');o.value=f;o.textContent=`F${f}`;fS.appendChild(o)});
   render(TD.units);
 }
-function filter(){const q=document.getElementById('q').value.toLowerCase();const ft=document.getElementById('fT').value,fs=document.getElementById('fS').value,ff=document.getElementById('fF').value;const filtered=TD.units.filter(u=>{if(q&&!u.name.toLowerCase().includes(q)&&!u.type.toLowerCase().includes(q)&&!(u.description||'').toLowerCase().includes(q)&&!u.unitNumber?.includes(q))return false;if(ft&&u.type!==ft)return false;if(fs&&u.status!==fs)return false;if(ff&&u.floor!==+ff)return false;return true;});render(filtered);hlIds=new Set(filtered.map(u=>u.id));updateHighlights();}
-function render(units){const grid=document.getElementById('rg');const sc=TD.statusColors||{};const s=U.sel();if(!units.length){grid.innerHTML='<div style="grid-column:1/-1;text-align:center;padding:14px;color:var(--t3);font-size:11px">🔍 No units found</div>';return;}grid.innerHTML=units.map(u=>{const c=sc[u.status]||'#22c55e';return`<div class="rc${s&&s.id===u.id?' on':''}" data-uid="${u.id}"><div class="rn">${u.name}</div><div class="ri">${u.type}·F${u.floor}·${u.areaBreakdown?.total||u.area}m²</div><div class="rp">${u.priceFormatted||'TBD'}</div><span class="rs" style="background:${c}18;color:${c}">${u.status}</span></div>`}).join('');grid.querySelectorAll('.rc').forEach(c=>{c.onclick=()=>{const u=TD.units.find(x=>x.id===c.dataset.uid);if(u)U.select(u)}});}
+function hasActiveFilter(){
+  return Boolean(document.getElementById('q').value.trim()||document.getElementById('fT').value||document.getElementById('fS').value||document.getElementById('fF').value);
+}
+function filter(){const q=document.getElementById('q').value.toLowerCase().trim();const ft=document.getElementById('fT').value,fs=document.getElementById('fS').value,ff=document.getElementById('fF').value;const filtered=TD.units.filter(u=>{if(q&&!(u.name||'').toLowerCase().includes(q)&&!(u.type||'').toLowerCase().includes(q)&&!(u.description||'').toLowerCase().includes(q)&&!String(u.unitNumber||'').toLowerCase().includes(q))return false;if(ft&&u.type!==ft)return false;if(fs&&u.status!==fs)return false;if(ff&&u.floor!==+ff)return false;return true;});render(filtered);hlIds=hasActiveFilter()?new Set(filtered.map(u=>u.id)):new Set();updateHighlights();}
+function render(units){const esc=window.__tourEsc;const grid=document.getElementById('rg');const sc={Available:'#22c55e',Reserved:'#f59e0b',Sold:'#ef4444',Unavailable:'#64748b',...(TD.statusColors||{})};const s=U.sel();if(!units.length){grid.innerHTML='<div style="grid-column:1/-1;text-align:center;padding:14px;color:var(--t3);font-size:11px">🔍 No units found</div>';return;}grid.innerHTML=units.map(u=>{const rawC=sc[u.status]||'#22c55e';const c=/^#[0-9a-fA-F]{6}$/.test(rawC)?rawC:'#22c55e';return`<div class="rc${s&&s.id===u.id?' on':''}" data-uid="${esc(u.id)}"><div class="rn">${esc(u.name)}</div><div class="ri">${esc(u.type)}·F${esc(u.floor)}·${esc(u.areaBreakdown?.total||u.area)}m²</div><div class="rp">${esc(u.priceFormatted||'TBD')}</div><span class="rs" style="background:${c}18;color:${c}">${esc(u.status)}</span></div>`}).join('');grid.querySelectorAll('.rc').forEach(c=>{c.onclick=()=>{const u=TD.units.find(x=>x.id===c.dataset.uid);if(u)U.select(u)}});}
 function hl(id){document.querySelectorAll('.rc').forEach(c=>c.classList.toggle('on',c.dataset.uid===id));}
 function reset(){document.getElementById('q').value='';document.getElementById('fT').value='';document.getElementById('fS').value='';document.getElementById('fF').value='';render(TD.units);hlIds.clear();updateHighlights();}
 function updateHighlights(){
-  // Update unit mesh opacities based on highlighted IDs
+  const selectedId=U.sel()?.id;
   const meshes=E.scene().children.filter(c=>c.userData?.unit);
   meshes.forEach(m=>{
     const uid=m.userData.id||m.userData.unit?.id;
-    const isHl=hlIds.has(uid);
+    const isHl=hlIds.has(uid)||uid===selectedId;
     if(m.userData.isOv){m.material.opacity=isHl?0.28:0;}
-    else if(m.material.transparent&&m.userData.unit){m.material.opacity=isHl?0.32:0.05;}
+    else if(m.material.transparent&&m.userData.unit){m.material.opacity=isHl?0.32:0.08;}
   });
 }
-return{init,filter,hl,reset,dbFilter:()=>{clearTimeout(deb);deb=setTimeout(filter,150)},sync:()=>{render(TD.units);hlIds=new Set(TD.units.map(u=>u.id));updateHighlights();}};
+function sync(){
+  U.refreshColors();
+  if(hasActiveFilter()){filter();}
+  else{render(TD.units);updateHighlights();}
+  const cur=U.sel();
+  if(cur)UI.showUnit(cur);
+}
+return{init,filter,hl,reset,dbFilter:()=>{clearTimeout(deb);deb=setTimeout(filter,150)},sync};
 })();
 window.Srch = Srch;  // Expose to global scope for AvailabilitySystem
 
@@ -1776,31 +1946,57 @@ window.Srch = Srch;  // Expose to global scope for AvailabilitySystem
 const Gal=(()=>{
 let items=[],idx=0,mEl=null,orig=null,lbZoom=1;
 const isV=u=>u&&/\.(mp4|webm|mov|ogg)(\?|$)/i.test(u);
-function init(){items=(TD.gallery||[]).map(g=>({url:g.url||g,type:g.type||(isV(g.url||g)?'video':'image'),label:g.label||''}));const box=document.getElementById('gal-th');box.innerHTML='';items.slice(0,3).forEach(it=>{const d=document.createElement('div');d.className='gth';if(it.url&&it.type==='image')d.innerHTML=`<img src="${it.url}" loading="lazy">`;else{d.style.cssText='background:#1a2a4a;display:flex;align-items:center;justify-content:center;font-size:14px';d.textContent=it.type==='video'?'🎬':'📷';}box.appendChild(d)});if(items.length>3){const m=document.createElement('div');m.className='gmore';m.textContent=`+${items.length-3}`;box.appendChild(m);}document.getElementById('gal-cnt').textContent=`${items.length} items`;document.getElementById('gal').onclick=()=>open(0);}
-function open(i){idx=i;lbZoom=1;document.getElementById('lb').classList.add('open');refresh();}
-function close(){document.getElementById('lb').classList.remove('open');if(mEl){if(mEl.tagName==='VIDEO')mEl.pause();mEl.remove();mEl=null;}if(orig){items=orig;orig=null;}}
-function refresh(){if(!items.length)return;const it=items[idx];if(mEl){mEl.remove();mEl=null;}lbZoom=1;const lb=document.getElementById('lb');if(it.type==='video'&&it.url){mEl=document.createElement('video');mEl.className='lb-media';mEl.src=it.url;mEl.controls=true;mEl.autoplay=true;}else{mEl=document.createElement('img');mEl.className='lb-media';mEl.src=it.url||'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect fill="%23222" width="400" height="300"/><text x="200" y="150" fill="%23555" text-anchor="middle" font-size="14">No Image</text></svg>';}lb.insertBefore(mEl,document.getElementById('lb-dots'));document.getElementById('lb-cnt').textContent=`${idx+1}/${items.length}`;document.getElementById('lb-type').textContent=it.type==='video'?'🎬 Video':'📷 Photo';const dots=document.getElementById('lb-dots');dots.innerHTML='';for(let i=0;i<Math.min(items.length,20);i++){const d=document.createElement('button');d.className='lb-dot'+(i===idx?' on':'');d.onclick=()=>{idx=i;refresh()};dots.appendChild(d);}}
+function init(){const esc=window.__tourEsc,safeUrl=window.__tourSafeUrl;items=(TD.gallery||[]).map(g=>({url:safeUrl(g.url||g),type:g.type||(isV(g.url||g)?'video':'image'),label:g.label||''})).filter(it=>it.url);const box=document.getElementById('gal-th');box.innerHTML='';items.slice(0,3).forEach(it=>{const d=document.createElement('div');d.className='gth';if(it.url&&it.type==='image')d.innerHTML=`<img src="${esc(it.url)}" alt="${esc(it.label||'Gallery photo')}" loading="lazy">`;else{d.style.cssText='background:#1a2a4a;display:flex;align-items:center;justify-content:center;font-size:14px';d.textContent=it.type==='video'?'🎬':'📷';}box.appendChild(d)});if(items.length>3){const m=document.createElement('div');m.className='gmore';m.textContent=`+${items.length-3}`;box.appendChild(m);}document.getElementById('gal-cnt').textContent=`${items.length} items`;document.getElementById('gal').onclick=()=>{if(items.length)open(0);};}
+function open(i){if(!items.length)return;idx=i;lbZoom=1;document.getElementById('lb').classList.add('open');refresh();}
+function close(){document.getElementById('lb').classList.remove('open');if(mEl){if(mEl.tagName==='VIDEO'){mEl.pause();mEl.removeAttribute('src');mEl.load();}mEl.remove();mEl=null;}if(orig){items=orig;orig=null;}}
+function refresh(){if(!items.length)return;const it=items[idx];if(mEl){if(mEl.tagName==='VIDEO'){mEl.pause();mEl.removeAttribute('src');mEl.load();}mEl.remove();mEl=null;}lbZoom=1;const lb=document.getElementById('lb');if(it.type==='video'&&it.url){mEl=document.createElement('video');mEl.className='lb-media';mEl.src=it.url;mEl.controls=true;mEl.autoplay=true;mEl.playsInline=true;}else{mEl=document.createElement('img');mEl.className='lb-media';mEl.alt=it.label||'Gallery photo';mEl.src=it.url||'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect fill="%23222" width="400" height="300"/><text x="200" y="150" fill="%23555" text-anchor="middle" font-size="14">No Image</text></svg>';}lb.insertBefore(mEl,document.getElementById('lb-dots'));document.getElementById('lb-cnt').textContent=`${idx+1}/${items.length}`;document.getElementById('lb-type').textContent=it.type==='video'?'🎬 Video':'📷 Photo';const dots=document.getElementById('lb-dots');dots.innerHTML='';for(let i=0;i<Math.min(items.length,20);i++){const d=document.createElement('button');d.className='lb-dot'+(i===idx?' on':'');d.onclick=()=>{idx=i;refresh()};dots.appendChild(d);}}
 function nav(d){if(!items.length)return;idx=(idx+d+items.length)%items.length;refresh();}
-function openCustom(mi,si){orig=items;items=mi;idx=si||0;document.getElementById('lb').classList.add('open');refresh();}
+function openCustom(mi,si){if(!mi||!mi.length)return;if(!orig)orig=items;items=mi;idx=si||0;document.getElementById('lb').classList.add('open');refresh();}
 function lbZoomIn(){lbZoom=Math.min(lbZoom*1.3,5);applyLbTransform();}
 function lbZoomOut(){lbZoom=Math.max(lbZoom/1.3,.5);applyLbTransform();}
 function applyLbTransform(){if(mEl)mEl.style.transform=`scale(${lbZoom})`;}
-function download(){if(mEl?.src){const a=document.createElement('a');a.href=mEl.src;a.download='image';a.click();}}
+function download(){const raw=items[idx]?.url||mEl?.src;if(!raw)return;const fname=raw.split('?')[0].split('/').pop()||'media';const a=document.createElement('a');a.href=raw;a.download=fname;document.body.appendChild(a);a.click();a.remove();}
 return{init,open,close,nav,openCustom,lbZoomIn,lbZoomOut,download};
 })();
 
 // ═══ PANORAMA ═══
 const Pano=(()=>{
-let pS,pC,pR,pCtrl,active=0;
+let pS,pC,pR,pCtrl,active=0,rafId=0;
+function disposeScene(){
+  if(!pS)return;
+  while(pS.children.length){
+    const c=pS.children[0];
+    pS.remove(c);
+    c.geometry?.dispose();
+    if(c.material){c.material.map?.dispose();c.material.dispose();}
+  }
+}
 function init2(){const cv=document.getElementById('pano-can');pR=new THREE.WebGLRenderer({canvas:cv,antialias:true});pR.setPixelRatio(Math.min(devicePixelRatio,2));pS=new THREE.Scene();pC=new THREE.PerspectiveCamera(75,1,.1,1000);pC.position.set(0,0,.1);pCtrl=new OrbitControls(pC,cv);pCtrl.enableZoom=true;pCtrl.enablePan=false;pCtrl.rotateSpeed=-.3;pCtrl.enableDamping=true;pCtrl.dampingFactor=.1;pCtrl.minDistance=.01;pCtrl.maxDistance=.5;}
-function open(url,title,navHotspots){if(!pR)init2();active=1;const el=document.getElementById('pano');el.classList.add('open');document.getElementById('pano-ti').textContent=title||'Panorama';pR.setSize(el.clientWidth,el.clientHeight);pC.aspect=el.clientWidth/el.clientHeight;pC.updateProjectionMatrix();pC.position.set(0,0,.1);pCtrl.target.set(0,0,0);pC.fov=75;pC.updateProjectionMatrix();
-  new THREE.TextureLoader().load(url,tex=>{tex.colorSpace=THREE.SRGBColorSpace;const geo=new THREE.SphereGeometry(50,60,40);geo.scale(-1,1,1);pS.children.forEach(c=>{pS.remove(c);c.geometry?.dispose();c.material?.dispose()});pS.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex})))});
-  // Nav hotspots
+function open(url,title,navHotspots){
+  if(!pR)init2();
+  const esc=window.__tourEsc;
+  const el=document.getElementById('pano');
+  // Cancel any prior loop/listener before opening (prevents leak on nav hotspot switch)
+  if(rafId){cancelAnimationFrame(rafId);rafId=0;}
+  if(el._onR){removeEventListener('resize',el._onR);el._onR=null;}
+  active=1;el.classList.add('open');document.getElementById('pano-ti').textContent=title||'Panorama';
+  pR.setSize(el.clientWidth,el.clientHeight);pC.aspect=el.clientWidth/Math.max(el.clientHeight,1);pC.updateProjectionMatrix();
+  pC.position.set(0,0,.1);pCtrl.target.set(0,0,0);pC.fov=75;pC.updateProjectionMatrix();
+  new THREE.TextureLoader().load(url,tex=>{
+    if(!active){tex.dispose();return;}
+    tex.colorSpace=THREE.SRGBColorSpace;
+    disposeScene();
+    const geo=new THREE.SphereGeometry(50,60,40);geo.scale(-1,1,1);
+    pS.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex})));
+  },undefined,()=>{if(typeof showToast==='function')showToast('Unable to load panorama image','error');});
   const hsBox=document.getElementById('pano-hs-box');hsBox.innerHTML='';
-  if(navHotspots?.length){navHotspots.forEach(nh=>{const el2=document.createElement('div');el2.className='pano-hs';el2.innerHTML=`<div class="pano-hs-dot">${nh.icon||'→'}</div><div class="pano-hs-label">${nh.label}</div>`;el2.style.left=nh.screenX+'%';el2.style.top=nh.screenY+'%';el2.onclick=()=>{if(nh.panorama)open(nh.panorama,nh.label,nh.navHotspots);};hsBox.appendChild(el2);});}
-  (function r(){if(!active)return;requestAnimationFrame(r);pCtrl.update();pR.render(pS,pC)})();
-  const onR=()=>{if(!active)return;pR.setSize(el.clientWidth,el.clientHeight);pC.aspect=el.clientWidth/el.clientHeight;pC.updateProjectionMatrix()};addEventListener('resize',onR);el._onR=onR;}
-function close(){active=0;document.getElementById('pano').classList.remove('open');const el=document.getElementById('pano');if(el._onR)removeEventListener('resize',el._onR);}
+  if(navHotspots?.length){navHotspots.forEach(nh=>{const el2=document.createElement('div');el2.className='pano-hs';el2.innerHTML=`<div class="pano-hs-dot">${esc(nh.icon||'→')}</div><div class="pano-hs-label">${esc(nh.label)}</div>`;el2.style.left=Number(nh.screenX||0)+'%';el2.style.top=Number(nh.screenY||0)+'%';el2.onclick=()=>{if(nh.panorama)open(nh.panorama,nh.label,nh.navHotspots);};hsBox.appendChild(el2);});}
+  const tick=()=>{if(!active){rafId=0;return;}rafId=requestAnimationFrame(tick);pCtrl.update();pR.render(pS,pC);};
+  tick();
+  const onR=()=>{if(!active||!pR)return;const w=el.clientWidth,h=Math.max(el.clientHeight,1);pR.setSize(w,h);pC.aspect=w/h;pC.updateProjectionMatrix();};
+  addEventListener('resize',onR);el._onR=onR;
+}
+function close(){active=0;if(rafId){cancelAnimationFrame(rafId);rafId=0;}const el=document.getElementById('pano');el.classList.remove('open');if(el._onR){removeEventListener('resize',el._onR);el._onR=null;}disposeScene();}
 function zoomIn(){if(!pC)return;pC.fov=Math.max(pC.fov-10,20);pC.updateProjectionMatrix();}
 function zoomOut(){if(!pC)return;pC.fov=Math.min(pC.fov+10,120);pC.updateProjectionMatrix();}
 function reset(){if(!pC)return;pC.fov=75;pC.updateProjectionMatrix();pC.position.set(0,0,.1);pCtrl.target.set(0,0,0);}
@@ -1809,16 +2005,38 @@ return{open,close,zoomIn,zoomOut,reset};
 
 // ═══ 3D FLOOR PLAN ═══
 const FP=(()=>{
-let floor=3,fpS,fpC,fpR,fpCtrl,fpActive=0,currentUnitType=null;
+let floor=3,fpS,fpC,fpR,fpCtrl,fpActive=0,fpRafId=0,currentUnitType=null,loadSeq=0;
+function disposeFloorScene(){
+  if(fpRafId){cancelAnimationFrame(fpRafId);fpRafId=0;}
+  if(fpCtrl){fpCtrl.dispose();fpCtrl=null;}
+  if(fpS){
+    fpS.traverse(obj=>{
+      obj.geometry?.dispose();
+      if(obj.material){
+        const mats=Array.isArray(obj.material)?obj.material:[obj.material];
+        mats.forEach(mat=>{mat.map?.dispose();mat.dispose();});
+      }
+    });
+    fpS=null;
+  }
+}
+function resize(){
+  const cont=document.getElementById('fp-view');
+  if(!cont||!fpR)return;
+  const W=cont.clientWidth,H=cont.clientHeight;
+  if(W>0&&H>0){fpR.setSize(W,H);if(fpC){fpC.aspect=W/H;fpC.updateProjectionMatrix();}}
+}
 function open(f,unitType){floor=f||3;currentUnitType=unitType||null;document.getElementById('fp').classList.add('open');init3D();}
-function close(){document.getElementById('fp').classList.remove('open');fpActive=0;}
+function close(){document.getElementById('fp').classList.remove('open');fpActive=0;loadSeq++;disposeFloorScene();}
 function setLoading(show){const el=document.getElementById('fp-loading');if(el)el.style.display=show?'flex':'none';}
 function init3D(){
+  disposeFloorScene();
+  const seq=++loadSeq;
   setLoading(true);
   const cont=document.getElementById('fp-view');let cv=cont.querySelector('.fp3dc');
   if(!cv){cv=document.createElement('canvas');cv.className='fp3dc';cv.style.cssText='width:100%;height:100%;display:block';cont.appendChild(cv);}
   cv.style.display='block';document.getElementById('fp-can').style.display='none';
-  const W=cont.clientWidth,H=cont.clientHeight;
+  const W=Math.max(cont.clientWidth,1),H=Math.max(cont.clientHeight,1);
   if(!fpR){fpR=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});fpR.shadowMap.enabled=true;fpR.toneMapping=THREE.ACESFilmicToneMapping;fpR.outputColorSpace=THREE.SRGBColorSpace;}
   fpR.setSize(W,H);fpR.setPixelRatio(Math.min(devicePixelRatio,2));
   fpS=new THREE.Scene();fpS.background=new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--card2').trim()||'#f9fafb');
@@ -1826,20 +2044,18 @@ function init3D(){
   fpCtrl=new OrbitControls(fpC,cv);fpCtrl.enableDamping=true;fpCtrl.dampingFactor=.08;fpCtrl.enablePan=true;
   fpS.add(new THREE.AmbientLight(0xffffff,.7));const sun=new THREE.DirectionalLight(0xffffff,1.2);sun.position.set(6,16,6);sun.castShadow=true;fpS.add(sun);
 
-  // Filter units by floor and optionally by unit type
   let floorUnits=TD.units.filter(u=>u.floor===floor);
   if(currentUnitType){floorUnits=floorUnits.filter(u=>u.type===currentUnitType);}
-  
-  const fp3dPath=floorUnits[0]?.floorPlan3D;
-  // Get unique unit types on this floor for the title
-  const unitTypes=[...new Set(floorUnits.map(u=>u.type))].join(', ');
 
+  const fp3dPath=floorUnits[0]?.floorPlan3D;
+  const unitTypes=[...new Set(floorUnits.map(u=>u.type))].join(', ');
   document.getElementById('fp-fl').textContent=unitTypes||`Floor ${floor}`;
   document.getElementById('fp-uc').textContent='';
 
   if(fp3dPath){
-    // Load actual 3D floor plan GLB
-    AL.glb(fp3dPath,'Floor plan').then(gltf=>{
+    // Use glbRaw so opening a floor plan never mutates intro ProgressTracker counters
+    AL.glbRaw(fp3dPath).then(gltf=>{
+      if(seq!==loadSeq||!fpS)return;
       const model=gltf.scene;const sc=TD.statusColors||{};
       model.traverse(child=>{if(child.isMesh){child.castShadow=true;child.receiveShadow=true;
         const norm=s=>(s||'').toLowerCase().replace(/[\s_\-\.]/g,'');
@@ -1847,13 +2063,15 @@ function init3D(){
         if(unit){child.material=child.material.clone();child.material.color=new THREE.Color(sc[unit.status]||'#22c55e');child.material.transparent=true;child.material.opacity=.7;}}});
       fpS.add(model);
       const box=new THREE.Box3().setFromObject(model);const center=box.getCenter(new THREE.Vector3());const size=box.getSize(new THREE.Vector3());
-      const maxDim=Math.max(size.x,size.y,size.z);
+      const maxDim=Math.max(size.x,size.y,size.z,5);
       const dist=maxDim*1.8;
-      fpC.position.set(center.x+dist,center.y+dist*.6,center.z+dist);fpCtrl.target.copy(center);
+      fpC.position.set(center.x+dist,center.y+dist*.6,center.z+dist);fpCtrl.target.copy(center);fpCtrl.update();
       setLoading(false);
-    }).catch(()=>{buildProcedural(floorUnits);setLoading(false);});
+    }).catch(()=>{if(seq!==loadSeq||!fpS)return;buildProcedural(floorUnits);setLoading(false);});
   }else{buildProcedural(floorUnits);setLoading(false);}
-  fpActive=1;(function r(){if(!fpActive)return;requestAnimationFrame(r);fpCtrl.update();fpR.render(fpS,fpC)})();
+  fpActive=1;
+  const tick=()=>{if(!fpActive||!fpS||!fpCtrl){fpRafId=0;return;}fpRafId=requestAnimationFrame(tick);fpCtrl.update();fpR.render(fpS,fpC);};
+  tick();
 }
 
 function buildProcedural(units){
@@ -1867,20 +2085,18 @@ function buildProcedural(units){
     const w=Math.abs(mxX-mnX)||3,d=Math.abs(mxZ-mnZ)||3,wH=2.6;const col=new THREE.Color(sc[u.status]||'#22c55e');
     const fl=new THREE.Mesh(new THREE.BoxGeometry(w,.02,d),new THREE.MeshStandardMaterial({color:col,transparent:true,opacity:.2}));fl.position.set((mnX+mxX)/2-cX,.01,(mnZ+mxZ)/2-cZ);fpS.add(fl);
     const wm=new THREE.MeshStandardMaterial({color:0xcccccc,transparent:true,opacity:.5});
-    [{p:[(mnX+mxX)/2-cX,wH/2,mnZ-cZ],s:[w,wH,.05]},{p:[(mnX+mxX)/2-cX,wH/2,mxZ-cZ],s:[w,wH,.05]},{p:[mnX-cX,wH/2,(mnZ+mxZ)/2-cZ],s:[.05,wH,d]},{p:[mxX-cX,wH/2,(mnZ+mxZ)/2-cZ],s:[.05,wH,d]}].forEach(wl=>{const m=new THREE.Mesh(new THREE.BoxGeometry(...wl.s),wm.clone());m.position.set(...wl.p);m.castShadow=true;fpS.add(m)});
+    [{p:[(mnX+mxX)/2-cX,wH/2,mnZ-cZ],s:[w,wH,.05]},{p:[(mnX+mxX)/2-cX,wH/2,mxZ-cZ],s:[w,wH,.05]},{p:[mnX-cX,wH/2,(mnZ+mxZ)/2-cZ],s:[.05,wH,d]},{p:[mxX-cX,wH/2,(mnZ+mxZ)/2-cZ],s:[.05,wH,d]}].forEach(wl=>{const m=new THREE.Mesh(new THREE.BoxGeometry(...wl.s),wm);m.position.set(...wl.p);m.castShadow=true;fpS.add(m)});
     const edge=new THREE.Mesh(new THREE.BoxGeometry(w+.06,.03,d+.06),new THREE.MeshBasicMaterial({color:col}));edge.position.set((mnX+mxX)/2-cX,wH,(mnZ+mxZ)/2-cZ);fpS.add(edge);
-    // Label
     const cv2=document.createElement('canvas');cv2.width=256;cv2.height=64;const cx=cv2.getContext('2d');cx.fillStyle='rgba(0,0,0,.5)';cx.fillRect(0,0,256,64);cx.fillStyle='#fff';cx.font='bold 20px sans-serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(u.unitNumber||u.name,128,32);
     const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv2),transparent:true}));sp.scale.set(1.6,.4,1);sp.position.set((mnX+mxX)/2-cX,wH+.4,(mnZ+mxZ)/2-cZ);fpS.add(sp);
   });
-  // Set camera to show entire building
-  const maxX=Math.max(...bbs.map(b=>b.mxX));const minX=Math.min(...bbs.map(b=>b.mnX));
-  const maxZ=Math.max(...bbs.map(b=>b.mxZ));const minZ=Math.min(...bbs.map(b=>b.mnZ));
-  const bW=maxX-minX;const bD=maxZ-minZ;const bSize=Math.max(bW,bD);
-  const dist=bSize*2.5;const ctrX=(minX+maxX)/2;const ctrZ=(minZ+maxZ)/2;
-  fpC.position.set(ctrX+dist,ctrX+dist*.8,ctrZ+dist);fpCtrl.target.set(ctrX,0,ctrZ);
+  // Procedural geometry is centered at origin (0, 0, 0)
+  const bW=Math.max(...bbs.map(b=>b.mxX))-Math.min(...bbs.map(b=>b.mnX));
+  const bD=Math.max(...bbs.map(b=>b.mxZ))-Math.min(...bbs.map(b=>b.mnZ));
+  const dist=Math.max(bW,bD,8)*1.8;
+  fpC.position.set(dist,dist*.85,dist);fpCtrl.target.set(0,0,0);fpCtrl.update();
 }
-return{open,close};
+return{open,close,resize};
 })();
 
 // ═══ UI ═══
@@ -1900,11 +2116,9 @@ function wireAll(){
   document.getElementById('t-fs').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(e){}};
   document.getElementById('lb-x').onclick=Gal.close;document.getElementById('lb-p').onclick=()=>Gal.nav(-1);document.getElementById('lb-nx').onclick=()=>Gal.nav(1);document.getElementById('lb').onclick=e=>{if(e.target.id==='lb')Gal.close()};
   document.getElementById('lb-zin').onclick=Gal.lbZoomIn;document.getElementById('lb-zout').onclick=Gal.lbZoomOut;document.getElementById('lb-dl').onclick=Gal.download;
-  // Update fullscreen icons based on state
   function updateFsIcons(){
     const isFs=!!document.fullscreenElement;
-    // exit fullscreen (⛶) vs enter fullscreen (⛶)
-    const icon=isFs?'⛶':'⛶';
+    const icon=isFs?'⤡':'⛶';
     ['lb-fs','fp-fs','pano-fs','t-fs'].forEach(id=>{
       const el=document.getElementById(id);
       if(el){
@@ -1913,65 +2127,35 @@ function wireAll(){
       }
     });
   }
-  document.addEventListener('fullscreenchange',updateFsIcons);
-  
-  // Resize 3D floor plan on fullscreen change
   document.addEventListener('fullscreenchange',()=>{
-    const fpEl=document.getElementById('fp');
-    const isFs=!!document.fullscreenElement;
-    
-    if(isFs&&(document.fullscreenElement===fpEl||fpEl.contains(document.fullscreenElement))){
-      // Entered fullscreen - resize after transition
-      requestAnimationFrame(()=>{
-        setTimeout(()=>{
-          const cont=document.getElementById('fp-view');
-          if(!cont||!fpR)return;
-          const W=cont.clientWidth,H=cont.clientHeight;
-          if(W>0&&H>0){
-            fpR.setSize(W,H);
-            if(fpC){fpC.aspect=W/H;fpC.updateProjectionMatrix();}
-          }
-        },150);
-      });
-    } else if(!isFs&&fpR){
-      // Exited fullscreen - resize back
-      requestAnimationFrame(()=>{
-        setTimeout(()=>{
-          const cont=document.getElementById('fp-view');
-          if(!cont)return;
-          const W=cont.clientWidth,H=cont.clientHeight;
-          if(W>0&&H>0){
-            fpR.setSize(W,H);
-            if(fpC){fpC.aspect=W/H;fpC.updateProjectionMatrix();}
-          }
-        },100);
-      });
-    }
+    updateFsIcons();
+    requestAnimationFrame(()=>{setTimeout(()=>FP.resize(),120);});
   });
-  
+
   document.getElementById('lb-fs').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.getElementById('lb').requestFullscreen()}catch(e){}};
   document.getElementById('fp-fs').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.getElementById('fp').requestFullscreen()}catch(e){}};
   document.getElementById('pano-fs').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.getElementById('pano').requestFullscreen()}catch(e){}};
-  
+
   // Project details modal
   document.getElementById('open-pd').onclick=()=>document.getElementById('pd').classList.add('open');
   document.getElementById('pd-cl').onclick=()=>document.getElementById('pd').classList.remove('open');document.getElementById('pd').onclick=e=>{if(e.target.id==='pd')document.getElementById('pd').classList.remove('open')};
   document.getElementById('open-contact').onclick=()=>Contact.open();
   document.getElementById('fp-cl').onclick=FP.close;document.getElementById('fp').onclick=e=>{if(e.target.id==='fp')FP.close()};
-  document.getElementById('fp-fs').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.getElementById('fp').requestFullscreen()}catch(e){}};
-  document.getElementById('pano-x').onclick=Pano.close;document.getElementById('pano-fs').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.getElementById('pano').requestFullscreen()}catch(e){}};document.getElementById('pano-zin').onclick=Pano.zoomIn;document.getElementById('pano-zout').onclick=Pano.zoomOut;document.getElementById('pano-rst').onclick=Pano.reset;
+  document.getElementById('pano-x').onclick=Pano.close;document.getElementById('pano-zin').onclick=Pano.zoomIn;document.getElementById('pano-zout').onclick=Pano.zoomOut;document.getElementById('pano-rst').onclick=Pano.reset;
   document.getElementById('fp2d-x').onclick=()=>document.getElementById('fp2d').classList.remove('open');document.getElementById('fp2d').onclick=e=>{if(e.target.id==='fp2d')e.currentTarget.classList.remove('open')};
   document.getElementById('fp2d-zin').onclick=()=>{const img=document.getElementById('fp2d-img');const s=parseFloat(img.style.transform?.match(/scale\(([^)]+)\)/)?.[1]||1);img.style.transform=`scale(${Math.min(s*1.3,5)})`};
   document.getElementById('fp2d-zout').onclick=()=>{const img=document.getElementById('fp2d-img');const s=parseFloat(img.style.transform?.match(/scale\(([^)]+)\)/)?.[1]||1);img.style.transform=`scale(${Math.max(s/1.3,.3)})`};
   addEventListener('keydown',e=>{
     if(e.key==='Escape'){
-      // Close modals and lightbox
-      Gal.close();
-      document.getElementById('pd').classList.remove('open');
-      FP.close();
-      Pano.close();
-      document.getElementById('fp2d').classList.remove('open');
-      // Reset camera and clear selections
+      // Close topmost open modal first; only reset camera when no modal was open
+      if(document.getElementById('contact-modal')?.classList.contains('open'))return;
+      if(document.getElementById('lb').classList.contains('open')){Gal.close();return;}
+      if(document.getElementById('fp2d').classList.contains('open')){document.getElementById('fp2d').classList.remove('open');return;}
+      if(document.getElementById('pano').classList.contains('open')){Pano.close();return;}
+      if(document.getElementById('fp').classList.contains('open')){FP.close();return;}
+      if(document.getElementById('pd').classList.contains('open')){document.getElementById('pd').classList.remove('open');return;}
+      if(document.getElementById('auth-modal')?.classList.contains('open')){window.AvailabilitySystem?.hideLoginModal?.();return;}
+      if(document.getElementById('availability-admin-panel')?.classList.contains('open')){window.AvailabilitySystem?.hideAdminPanel?.();return;}
       U.reset();
     }
     if(document.getElementById('lb').classList.contains('open')){
@@ -1984,106 +2168,137 @@ function wireAll(){
 }
 
 function populateIntro(){
-  const intro=document.getElementById('intro');
+  const esc=window.__tourEsc,safeUrl=window.__tourSafeUrl;
   const bgEl=document.getElementById('intro-bg');
   const logoEl=document.getElementById('intro-logo');
-  if(TD.media?.heroImage){bgEl.style.backgroundImage=`url(${TD.media.heroImage})`;bgEl.classList.add('loaded');}
-  if(TD.media?.developerLogo){logoEl.innerHTML=`<img src="${TD.media.developerLogo}" alt="Logo">`;}
+  const heroBg=safeUrl(TD.media?.heroImage||'');
+  if(heroBg){bgEl.style.backgroundImage=`url("${heroBg.replace(/"/g,'\\"')}")`;bgEl.classList.add('loaded');}
+  const devLogo=safeUrl(TD.media?.developerLogo||window.BRAND?.brand?.logo||'');
+  if(devLogo){logoEl.innerHTML=`<img src="${esc(devLogo)}" alt="${esc(TD.projectName||'Logo')}">`;}
   document.getElementById('intro-name').textContent=TD.projectName||'Tour';
-  document.getElementById('intro-loc').innerHTML=`📍 ${TD.projectDetails?.location||''}`;
+  document.getElementById('intro-loc').textContent=TD.projectDetails?.location?`📍 ${TD.projectDetails.location}`:'';
 
-  // Brand-driven intro tag and enter button
   const brand = window.BRAND || {};
   const ui = brand.ui || {};
   const introLabels = ui.intro || {};
+  const labels = ui.labels || {};
   const enterBtn = document.getElementById('intro-enter');
   const introTag = document.getElementById('intro-tag');
   if (introTag) introTag.textContent = introLabels.tagline || 'Interactive 3D Tour';
-  if (enterBtn) enterBtn.textContent = (introLabels.enterButton || 'Explore Now') + ' →';
+  if (enterBtn) enterBtn.textContent = (introLabels.enterButton || labels.enterButton || 'Explore Now') + ' →';
 
   const stats=document.getElementById('intro-stats');const pd=TD.projectDetails||{};
+  const displayUnits=TD.units?.length||pd.totalUnits;
   stats.innerHTML=[
-    pd.totalUnits?`<div class="intro-stat"><b>${pd.totalUnits}</b><small>${ui.unitDetail?.unitsLabel||'Units'}</small></div>`:'',
-    pd.totalFloors?`<div class="intro-stat"><b>${pd.totalFloors}</b><small>${ui.projectDetail?.floorsLabel||'Floors'}</small></div>`:'',
-    pd.unitsPerFloor?`<div class="intro-stat"><b>${pd.unitsPerFloor}</b><small>${ui.unitDetail?.perFloorLabel||'Per Floor'}</small></div>`:'',
+    displayUnits?`<div class="intro-stat"><b>${esc(displayUnits)}</b><small>${esc(ui.projectDetail?.unitsLabel||ui.unitDetail?.unitsLabel||'Units')}</small></div>`:'',
+    pd.totalFloors?`<div class="intro-stat"><b>${esc(pd.totalFloors)}</b><small>${esc(ui.projectDetail?.floorsLabel||'Floors')}</small></div>`:'',
+    pd.unitsPerFloor?`<div class="intro-stat"><b>${esc(pd.unitsPerFloor)}</b><small>${esc(ui.unitDetail?.perFloorLabel||'Per Floor')}</small></div>`:'',
   ].join('');
 }
 
+let heroTimer=null;
 function populateProject(){
+  const esc=window.__tourEsc,safeUrl=window.__tourSafeUrl;
   document.getElementById('h-name').textContent=TD.projectName||'Tour';
-  if(TD.media?.developerLogo){document.getElementById('h-logo').innerHTML=`<img src="${TD.media.developerLogo}">`;document.getElementById('pd-logo').innerHTML=`<img src="${TD.media.developerLogo}" style="width:100%;height:100%;object-fit:cover">`;}
-  document.getElementById('pd-ti').textContent=TD.projectName;
+  const devLogo=safeUrl(TD.media?.developerLogo||window.BRAND?.brand?.logo||'');
+  if(devLogo){
+    document.getElementById('h-logo').innerHTML=`<img src="${esc(devLogo)}" alt="${esc(TD.projectName||'Logo')}">`;
+    document.getElementById('pd-logo').innerHTML=`<img src="${esc(devLogo)}" alt="${esc(TD.projectName||'Logo')}" style="width:100%;height:100%;object-fit:contain">`;
+  }
+  document.getElementById('pd-ti').textContent=TD.projectName||'Project';
 
   // Hero carousel
+  if(heroTimer){clearInterval(heroTimer);heroTimer=null;}
   const heroEl=document.getElementById('d-hero');const heroMedia=[];
-  if(TD.media?.heroImage)heroMedia.push({url:TD.media.heroImage,type:'image'});
-  if(TD.media?.heroVideo){
-    const vUrl=TD.media.heroVideo;
-    const isYT=vUrl.includes('youtube.com')||vUrl.includes('youtu.be');
-    const isVimeo=vUrl.includes('vimeo.com');
-    heroMedia.push({url:vUrl,type:isYT?'youtube':isVimeo?'vimeo':'video'});
+  const heroImg=safeUrl(TD.media?.heroImage||'');
+  if(heroImg)heroMedia.push({url:heroImg,type:'image'});
+  const heroVid=safeUrl(TD.media?.heroVideo||'');
+  if(heroVid){
+    const isYT=heroVid.includes('youtube.com')||heroVid.includes('youtu.be');
+    const isVimeo=heroVid.includes('vimeo.com');
+    heroMedia.push({url:heroVid,type:isYT?'youtube':isVimeo?'vimeo':'video'});
   }
   if(heroMedia.length){
     let hIdx=0;
     heroEl.innerHTML=heroMedia.map((m,i)=>{
       const cls=`hero-slide${i===0?' active':''}`;
-      if(m.type==='youtube')return `<div class="${cls}" style="width:100%;height:100%;position:absolute;inset:0;pointer-events:none"><iframe src="${m.url}" style="width:100%;height:100%;border:none;pointer-events:auto" allow="autoplay;encrypted-media;picture-in-picture" allowfullscreen></iframe></div>`;
-      if(m.type==='vimeo')return `<div class="${cls}" style="width:100%;height:100%;position:absolute;inset:0;pointer-events:none"><iframe src="${m.url}" style="width:100%;height:100%;border:none;pointer-events:auto" allow="autoplay;fullscreen" allowfullscreen></iframe></div>`;
-      if(m.type==='video')return `<video src="${m.url}" muted autoplay loop playsinline class="${cls}"></video>`;
-      return `<img src="${m.url}" class="${cls}">`;
+      if(m.type==='youtube')return `<div class="${cls}" style="width:100%;height:100%;position:absolute;inset:0;pointer-events:none"><iframe src="${esc(m.url)}" style="width:100%;height:100%;border:none;pointer-events:auto" allow="autoplay;encrypted-media;picture-in-picture" allowfullscreen></iframe></div>`;
+      if(m.type==='vimeo')return `<div class="${cls}" style="width:100%;height:100%;position:absolute;inset:0;pointer-events:none"><iframe src="${esc(m.url)}" style="width:100%;height:100%;border:none;pointer-events:auto" allow="autoplay;fullscreen" allowfullscreen></iframe></div>`;
+      if(m.type==='video')return `<video src="${esc(m.url)}" muted autoplay loop playsinline class="${cls}"></video>`;
+      return `<img src="${esc(m.url)}" alt="${esc(TD.projectName||'Project hero')}" class="${cls}">`;
     }).join('')+(heroMedia.length>1?`<button class="hero-nav p" id="hero-p">◀</button><button class="hero-nav n" id="hero-n">▶</button><div class="hero-dots">${heroMedia.map((_,i)=>`<button class="hdot${i===0?' on':''}" data-i="${i}"></button>`).join('')}</div>`:'')+`<button class="hero-fs" id="hero-fs" title="Fullscreen">⛶</button>`;
     if(heroMedia.length>1){const upH=()=>{heroEl.querySelectorAll('.hero-slide').forEach((el,i)=>el.classList.toggle('active',i===hIdx));heroEl.querySelectorAll('.hdot').forEach((d,i)=>d.classList.toggle('on',i===hIdx));};heroEl.querySelector('#hero-p')?.addEventListener('click',()=>{hIdx=(hIdx-1+heroMedia.length)%heroMedia.length;upH()});heroEl.querySelector('#hero-n')?.addEventListener('click',()=>{hIdx=(hIdx+1)%heroMedia.length;upH()});heroEl.querySelectorAll('.hdot').forEach(d=>d.addEventListener('click',()=>{hIdx=+d.dataset.i;upH()}));
-    // Auto-advance
-    setInterval(()=>{hIdx=(hIdx+1)%heroMedia.length;upH()},5000);}
+    heroTimer=setInterval(()=>{hIdx=(hIdx+1)%heroMedia.length;upH()},5000);}
     heroEl.querySelector('#hero-fs')?.addEventListener('click',()=>{try{document.fullscreenElement?document.exitFullscreen():heroEl.requestFullscreen()}catch(e){}});
   }
   document.getElementById('d-desc').textContent=TD.projectDescription||'';
 
-  // Project details modal — redesigned
+  // Project details modal
   const pd=TD.projectDetails||{};const coords=TD.coordinates||{};
-  let html=`<p>${TD.projectDescription||''}</p>`;
+  let html=`<p>${esc(TD.projectDescription||'')}</p>`;
 
-  // Key details as chips
+  const rawLot=pd.lotSize!=null&&String(pd.lotSize).trim()!==''?String(pd.lotSize).trim():'';
+  const formattedLot=rawLot?(/m²|sqm/i.test(rawLot)?rawLot:`${rawLot}m²`):'';
+  const parkingVal=pd.parkingType||pd.parking||'';
+  const hasBasement=pd.basement===true||(typeof pd.basement==='string'&&pd.basement.trim()!==''&&!/^(no|false|none|0)$/i.test(pd.basement.trim()));
+
   const chips=[
     pd.location?{i:'📍',l:'Location',v:pd.location}:null,
     pd.buildingSize?{i:'🏗️',l:'Structure',v:pd.buildingSize}:null,
-    pd.lotSize?{i:'📐',l:'Lot',v:pd.lotSize+'m²'}:null,
+    formattedLot?{i:'📐',l:'Lot',v:formattedLot}:null,
     pd.deliveryTime?{i:'📅',l:'Delivery',v:pd.deliveryTime}:null,
-    pd.totalUnits?{i:'🏠',l:'Units',v:pd.totalUnits}:null,
+    (TD.units?.length||pd.totalUnits)?{i:'🏠',l:'Units',v:TD.units?.length||pd.totalUnits}:null,
     pd.totalFloors?{i:'🏢',l:'Floors',v:pd.totalFloors}:null,
-    pd.parkingType?{i:'🅿️',l:'Parking',v:pd.parkingType}:null,
-    pd.basement?{i:'🔽',l:'Basement',v:'Yes'}:null,
+    parkingVal?{i:'🅿️',l:'Parking',v:parkingVal}:null,
+    hasBasement?{i:'🔽',l:'Basement',v:'Yes'}:null,
   ].filter(Boolean);
-  if(chips.length)html+=`<div class="pd-chips">${chips.map(c=>`<div class="pd-chip"><span class="ci">${c.i}</span>${c.l}: <b>${c.v}</b></div>`).join('')}</div>`;
+  if(chips.length)html+=`<div class="pd-chips">${chips.map(c=>`<div class="pd-chip"><span class="ci">${c.i}</span>${esc(c.l)}: <b>${esc(c.v)}</b></div>`).join('')}</div>`;
 
   // Amenities as compact icon grid
   const allAmenities=new Map();
   (TD.amenities||[]).forEach(a=>{if(typeof a==='string'){allAmenities.set(a,{name:a,icon:'✓'});}else if(a?.name){allAmenities.set(a.name,a);}});
   (TD.features||[]).forEach(f=>{const n=typeof f==='string'?f:f.text;if(n&&!allAmenities.has(n)){allAmenities.set(n,{name:n,icon:typeof f==='string'?'✓':(f.icon||'✓')});}});
-  if(allAmenities.size){html+=`<div class="pd-sec"><div class="pd-sec-t">🏠 Amenities & Features</div><div class="pd-am-grid">${[...allAmenities.values()].map(a=>`<div class="pd-am"><span class="ai">${a.icon||'✓'}</span>${a.name}</div>`).join('')}</div></div>`;}
+  if(allAmenities.size){html+=`<div class="pd-sec"><div class="pd-sec-t">🏠 Amenities & Features</div><div class="pd-am-grid">${[...allAmenities.values()].map(a=>`<div class="pd-am"><span class="ai">${esc(a.icon||'✓')}</span>${esc(a.name)}</div>`).join('')}</div></div>`;}
 
   // Nearby — compact 2-column
-  if(TD.nearbyAttractions?.length){html+=`<div class="pd-sec"><div class="pd-sec-t">📍 Nearby</div><div class="pd-nearby-grid">${TD.nearbyAttractions.map(n=>`<div class="pd-nr"><div class="nr-n">${n.icon||'📍'} ${n.name}</div><div class="nr-d">${n.distance}</div></div>`).join('')}</div></div>`;}
+  if(TD.nearbyAttractions?.length){html+=`<div class="pd-sec"><div class="pd-sec-t">📍 Nearby</div><div class="pd-nearby-grid">${TD.nearbyAttractions.map(n=>`<div class="pd-nr"><div class="nr-n">${esc(n.icon||'📍')} ${esc(n.name)}</div><div class="nr-d">${esc(n.distance)}</div></div>`).join('')}</div></div>`;}
 
-  // Contact Us - dynamically from brand config
-  const bc = window.BRAND.contact || {};
-  const ds = window.BRAND.displaySettings || {};
-  const primaryPhone = (bc.phones || []).find(p => p.primary) || (bc.phones || [])[0];
-  const primaryEmail = (bc.emails || []).find(e => e.primary) || (bc.emails || [])[0];
+  // Contact Us — dynamically from brand config (no inline onclick injection)
+  const bc = (window.BRAND && window.BRAND.contact) || {};
+  const ds = (window.BRAND && window.BRAND.displaySettings) || {};
+  const primaryPhone = (bc.phones || []).find(p => p && p.primary) || (bc.phones || [])[0];
+  const primaryEmail = (bc.emails || []).find(e => e && e.primary) || (bc.emails || [])[0];
   const wa = bc.whatsapp || {};
-  
+
   let contactBtns = '';
-  if (ds.showPhones && primaryPhone) contactBtns += `<a class="pd-contact-btn" href="${primaryPhone.tel}">📱 Call</a>`;
-  if (ds.showEmails && primaryEmail) contactBtns += `<a class="pd-contact-btn" href="${primaryEmail.mailto}">📧 Email</a>`;
-  if (ds.showWhatsApp && wa.enabled) contactBtns += `<a class="pd-contact-btn" href="https://wa.me/${wa.number.replace(/[^0-9]/g,'')}" target="_blank">💬 WhatsApp</a>`;
-  contactBtns += `<a class="pd-contact-btn" href="#" onclick="navigator.share?.({title:'${TD.projectName}',url:location.href});return false;">📤 Share</a>`;
-  
+  if (ds.showPhones !== false && primaryPhone) {
+    const telHref = primaryPhone.tel || ('tel:' + String(primaryPhone.value || '').replace(/[^+\d]/g, ''));
+    if (safeUrl(telHref)) contactBtns += `<a class="pd-contact-btn" href="${esc(telHref)}">📱 Call</a>`;
+  }
+  if (ds.showEmails !== false && primaryEmail) {
+    const mailHref = primaryEmail.mailto || ('mailto:' + String(primaryEmail.value || '').trim());
+    if (safeUrl(mailHref)) contactBtns += `<a class="pd-contact-btn" href="${esc(mailHref)}">📧 Email</a>`;
+  }
+  if (ds.showWhatsApp !== false && wa.enabled && wa.number) {
+    const waNum = String(wa.number).replace(/[^0-9]/g, '');
+    if (waNum) contactBtns += `<a class="pd-contact-btn" href="https://wa.me/${waNum}" target="_blank" rel="noopener noreferrer">💬 WhatsApp</a>`;
+  }
+  contactBtns += `<button type="button" class="pd-contact-btn" id="pd-share-btn">📤 Share</button>`;
+
   html+=`<div class="pd-contact"><div class="ct-title">📞 Contact Us</div><div class="pd-contact-grid">${contactBtns}</div></div>`;
 
-  // Map
-  if(coords.lat&&coords.lng){html+=`<div class="pd-map"><iframe src="https://maps.google.com/maps?q=${coords.lat},${coords.lng}&z=15&output=embed" loading="lazy"></iframe></div><a class="pd-ml" href="https://maps.google.com/maps?q=${coords.lat},${coords.lng}" target="_blank">📍 Open in Maps</a>`;}
+  // Map (numeric lat/lng validation)
+  const lat=Number(coords.lat),lng=Number(coords.lng);
+  if(Number.isFinite(lat)&&Number.isFinite(lng)&&(lat!==0||lng!==0)){
+    html+=`<div class="pd-map"><iframe src="https://maps.google.com/maps?q=${encodeURIComponent(lat+','+lng)}&z=15&output=embed" loading="lazy" title="Project location map"></iframe></div><a class="pd-ml" href="https://maps.google.com/maps?q=${encodeURIComponent(lat+','+lng)}" target="_blank" rel="noopener noreferrer">📍 Open in Maps</a>`;
+  }
 
-  document.getElementById('pd-b').innerHTML=html;
+  const pdBody=document.getElementById('pd-b');
+  pdBody.innerHTML=html;
+  pdBody.querySelector('#pd-share-btn')?.addEventListener('click',()=>{
+    if(typeof Contact!=='undefined'&&typeof Contact.share==='function'){Contact.share();}
+    else if(navigator.share){navigator.share({title:TD.projectName||'Property Tour',url:location.href}).catch(()=>{});}
+  });
 }
 
 function expandDet(){
@@ -2098,19 +2313,20 @@ function expandDet(){
 }
 
 function showUnit(unit){
+  const esc=window.__tourEsc,safeUrl=window.__tourSafeUrl;
   document.getElementById('d-def').style.display='none';const d=document.getElementById('d-dyn');
   const bc=unit.status==='Available'?'b-ok':unit.status==='Reserved'?'b-warn':unit.status==='Sold'?'b-err':'b-un';
   const media=collectMedia(unit);const ti=TD.unitTypes?.[unit.unitType];
 
   // Carousel
-  let car;if(media.length){const f=media[0];const tag=f.type==='video'?`<video src="${f.url}" muted autoplay loop playsinline></video>`:`<img src="${f.url}">`;car=`<div class="u-carousel" id="u-car">${tag}${media.length>1?`<button class="cb p" id="cp">◀</button><button class="cb n" id="cn">▶</button><div class="cdots">${media.map((_,i)=>`<button class="cdot${i===0?' on':''}" data-i="${i}"></button>`).join('')}</div>`:''}<button class="u-car-fs" id="u-car-fs" title="Fullscreen">⛶</button>
+  let car;if(media.length){const f=media[0];const tag=f.type==='video'?`<video src="${esc(f.url)}" muted autoplay loop playsinline></video>`:`<img src="${esc(f.url)}" alt="${esc(unit.name)}">`;car=`<div class="u-carousel" id="u-car">${tag}${media.length>1?`<button class="cb p" id="cp">◀</button><button class="cb n" id="cn">▶</button><div class="cdots">${media.map((_,i)=>`<button class="cdot${i===0?' on':''}" data-i="${i}"></button>`).join('')}</div>`:''}<button class="u-car-fs" id="u-car-fs" title="Fullscreen">⛶</button>
   <div class="mc">${media.length>1?`1/${media.length}`:(f.type==='video'?'🎬':'📷')}</div></div>`;}else car='<div class="u-carousel" style="display:flex;align-items:center;justify-content:center;font-size:32px;color:rgba(255,255,255,.3)">🏠</div>';
 
   // Previews
-  let previews='';const hasFP=unit.floorPlan;const hasPano=unit.panorama;
+  let previews='';const hasFP=safeUrl(unit.floorPlan||'');const hasPano=safeUrl(unit.panorama||'');
   if(hasFP||hasPano){previews='<div class="u-previews">';
-    if(hasFP)previews+=`<div class="u-preview" id="pv-fp"><img src="${unit.floorPlan}"><div class="pv-label"><span class="pv-icon">📐</span>Floor Plan</div></div>`;
-    if(hasPano)previews+=`<div class="u-preview pano" id="pv-pano"><img src="${unit.panorama}" style="width:100%;height:100%;object-fit:cover;"><div class="pv-label"><span class="pv-icon">🔄</span>Panorama</div></div>`;
+    if(hasFP)previews+=`<div class="u-preview" id="pv-fp"><img src="${esc(hasFP)}" alt="Floor Plan"><div class="pv-label"><span class="pv-icon">📐</span>Floor Plan</div></div>`;
+    if(hasPano)previews+=`<div class="u-preview pano" id="pv-pano"><img src="${esc(hasPano)}" alt="360 Panorama" style="width:100%;height:100%;object-fit:cover;"><div class="pv-label"><span class="pv-icon">🔄</span>Panorama</div></div>`;
     previews+='</div>';
   }
 
@@ -2123,22 +2339,23 @@ function showUnit(unit){
   let areaSection='';
   if(ab||fas?.length){
     areaSection=`<button class="u-area-toggle" id="area-tog">📏 View Area Details <span>▼</span></button><div class="u-area-body" id="area-body">`;
-    if(ab)areaSection+=`<div class="u-ab-grid"><div class="u-ab"><small>Net</small><b>${ab.net}m²</b></div><div class="u-ab"><small>Common</small><b>${ab.common}m²</b></div><div class="u-ab"><small>Total</small><b>${ab.total}m²</b></div></div>`;
-    if(fas?.length)areaSection+=`<div class="fa-list">${fas.map(f=>`<div class="fa-row"><span class="fn">${f.name}</span><span class="fv">${f.area}m²</span></div>`).join('')}</div>`;
+    if(ab)areaSection+=`<div class="u-ab-grid"><div class="u-ab"><small>Net</small><b>${esc(ab.net)}m²</b></div><div class="u-ab"><small>Common</small><b>${esc(ab.common)}m²</b></div><div class="u-ab"><small>Total</small><b>${esc(ab.total)}m²</b></div></div>`;
+    if(fas?.length)areaSection+=`<div class="fa-list">${fas.map(f=>`<div class="fa-row"><span class="fn">${esc(f.name)}</span><span class="fv">${esc(f.area)}m²</span></div>`).join('')}</div>`;
     areaSection+='</div>';
   }
 
   d.innerHTML=`<div class="u-card">${car}
-    <div class="u-head"><span class="u-name">🏠 ${unit.name}</span><span class="badge ${bc}">${unit.status}</span></div>
-    ${ti?`<div class="u-sub">${ti.label||unit.unitType}<span class="sep"></span>🛏️ ${unit.bedrooms||ti.bedrooms}<span class="sep"></span>🚿 ${unit.bathrooms||ti.bathrooms}</div>`:''}
+    <div class="u-head"><span class="u-name">🏠 ${esc(unit.name)}</span><span class="badge ${bc}">${esc(unit.status)}</span></div>
+    ${ti?`<div class="u-sub">${esc(ti.label||unit.unitType)}<span class="sep"></span>🛏️ ${esc(unit.bedrooms||ti.bedrooms)}<span class="sep"></span>🚿 ${esc(unit.bathrooms||ti.bathrooms)}</div>`:''}
     <div class="u-stats">
-      <div class="u-st"><small>Type</small><b>${unit.type}</b></div>
-      <div class="u-st"><small>Floor</small><b>${unit.floor}</b></div>
-      <div class="u-st"><small>Area</small><b>${ab?.total||unit.area}m²</b></div>
-      <div class="u-st"><small>Price</small><b class="pr">${unit.priceFormatted||'TBD'}</b></div>
+      <div class="u-st"><small>Type</small><b>${esc(unit.type)}</b></div>
+      <div class="u-st"><small>Floor</small><b>${esc(unit.floor)}</b></div>
+      <div class="u-st"><small>Area</small><b>${esc(ab?.total||unit.area)}m²</b></div>
+      <div class="u-st"><small>Price</small><b class="pr">${esc(unit.priceFormatted||'TBD')}</b></div>
     </div>
-    <div class="u-desc">${unit.description||''}</div>
-    ${unit.features?.length?`<div class="u-feats">${unit.features.map(f=>`<span class="u-feat">${f}</span>`).join('')}</div>`:''}
+    <div class="u-desc">${esc(unit.description||'')}</div>
+    ${unit.notes?`<div class="u-desc" style="border-left:2px solid var(--warn)">📝 ${esc(unit.notes)}</div>`:''}
+    ${unit.features?.length?`<div class="u-feats">${unit.features.map(f=>`<span class="u-feat">${esc(f)}</span>`).join('')}</div>`:''}
     ${areaSection}${previews}
     <div class="u-actions">${acts}</div>
   </div>`;
@@ -2160,29 +2377,31 @@ function showUnit(unit){
   setTimeout(()=>{d.querySelector('#u-car-fs')?.addEventListener('click',()=>{try{document.fullscreenElement?document.exitFullscreen():document.getElementById('u-car').requestFullscreen()}catch(e){}});},50);
 }
 
-function collectMedia(u){const m=[];const isV=url=>url&&/\.(mp4|webm|mov|ogg)(\?|$)/i.test(url);
-  if(u.image&&!m.find(x=>x.url===u.image))m.push({url:u.image,type:isV(u.image)?'video':'image',label:u.name});
-  if(u.images)u.images.forEach((img,i)=>{const url=typeof img==='string'?img:img.url;if(url&&!m.find(x=>x.url===url))m.push({url,type:isV(url)?'video':'image',label:`${u.name} ${i+1}`});});
-  if(u.videos)u.videos.forEach(v=>{const url=typeof v==='string'?v:v.url;if(url)m.push({url,type:'video',label:'Video'});});
+function collectMedia(u){const safeUrl=window.__tourSafeUrl;const m=[];const isV=url=>url&&/\.(mp4|webm|mov|ogg)(\?|$)/i.test(url);
+  const img0=safeUrl(u.image);
+  if(img0&&!m.find(x=>x.url===img0))m.push({url:img0,type:isV(img0)?'video':'image',label:u.name});
+  if(u.images)u.images.forEach((img,i)=>{const url=safeUrl(typeof img==='string'?img:img.url);if(url&&!m.find(x=>x.url===url))m.push({url,type:isV(url)?'video':'image',label:`${u.name} ${i+1}`});});
+  if(u.videos)u.videos.forEach(v=>{const url=safeUrl(typeof v==='string'?v:v.url);if(url&&!m.find(x=>x.url===url))m.push({url,type:'video',label:'Video'});});
   return m;}
 
 function showHS(h){
+  const esc=window.__tourEsc,safeUrl=window.__tourSafeUrl;
   document.getElementById('d-def').style.display='none';const d=document.getElementById('d-dyn');
   const media=[];
-  if(h.images)h.images.forEach(img=>{const url=typeof img==='string'?img:img.url;if(url)media.push({url,type:'image',label:h.label})});
-  if(h.videos)h.videos.forEach(v=>{const url=typeof v==='string'?v:v.url;if(url)media.push({url,type:'video',label:h.label})});
+  if(h.images)h.images.forEach(img=>{const url=safeUrl(typeof img==='string'?img:img.url);if(url)media.push({url,type:'image',label:h.label})});
+  if(h.videos)h.videos.forEach(v=>{const url=safeUrl(typeof v==='string'?v:v.url);if(url)media.push({url,type:'video',label:h.label})});
 
-  // Carousel for hotspot images/videos
   let car='';
   if(media.length){
-    const f=media[0];const tag=f.type==='video'?`<video src="${f.url}" muted autoplay loop playsinline class="active"></video>`:`<img src="${f.url}" class="active">`;
+    const f=media[0];const tag=f.type==='video'?`<video src="${esc(f.url)}" muted autoplay loop playsinline class="active"></video>`:`<img src="${esc(f.url)}" alt="${esc(h.label)}" class="active">`;
     car=`<div class="u-carousel" id="hs-car">${tag}${media.length>1?`<button class="cb p" id="hs-cp">◀</button><button class="cb n" id="hs-cn">▶</button><div class="cdots">${media.map((_,i)=>`<button class="cdot${i===0?' on':''}" data-i="${i}"></button>`).join('')}</div>`:''}<button class="u-car-fs" id="hs-car-fs" title="Fullscreen">⛶</button>
     <div class="mc">${media.length>1?`1/${media.length}`:(f.type==='video'?'🎬':'')}</div></div>`;
   }
 
+  const safeColor=/^#[0-9a-fA-F]{3,8}$/.test(h.color||'')?h.color:'#3b82f6';
   d.innerHTML=`<div class="hs-card">${car}
-    <div class="hs-head"><div class="hs-ic" style="background:${h.color||'#3b82f6'}">${h.icon||'📍'}</div><span class="hs-ti">${h.label}</span></div>
-    <div class="u-desc">${h.description||''}</div>
+    <div class="hs-head"><div class="hs-ic" style="background:${safeColor}">${esc(h.icon||'📍')}</div><span class="hs-ti">${esc(h.label)}</span></div>
+    <div class="u-desc">${esc(h.description||'')}</div>
     ${media.length>1?`<button class="u-btn u-btn-s" style="width:100%;margin-top:4px" id="hs-gal">📷 View All (${media.length})</button>`:''}
   </div>`;
 
@@ -2215,163 +2434,6 @@ function resetDet(){document.getElementById('d-def').style.display='';document.g
 return{init,expandDet,showUnit,showHS,resetDet,populateProject,populateIntro};
 })();
 
-// ═══ MOBILE GESTURES ═══
-const Gestures=(()=>{
-let touchStartX=0,touchStartY=0,touchLastDist=0,touchStartTime=0,doubleTapTimer=null,pinchStartDist=0,pinchActive=false,panStartX=0,panStartY=0,panActive=false,gestureBlocked=false;
-
-// Utility: get touch distance
-function getTouchDist(t1,t2){const dx=t1.clientX-t2.clientX,dy=t1.clientY-t2.clientY;return Math.sqrt(dx*dx+dy*dy);}
-
-// Utility: get touch center
-function getTouchCenter(t1,t2){return{x:(t1.clientX+t2.clientX)/2,y:(t1.clientY+t2.clientY)/2};}
-
-function handleTouchStart(e){
-  // DON'T block touch on canvas - let OrbitControls handle it
-  if(e.target.id==='c'||e.target.tagName==='CANVAS'){
-    return;
-  }
-
-  // Ignore if interacting with UI elements
-  if(e.target.closest('#detail,#search,#pd,#fp,#lb,#pano,#fp2d,.u-card,.hs-card,.pd-m,.fp-m,#hdr,#tools,#gal')){
-    gestureBlocked=true;
-    return;
-  }
-  gestureBlocked=false;
-  touchStartTime=Date.now();
-
-  if(e.touches.length===1){
-    // Single touch - potential tap or pan
-    touchStartX=e.touches[0].clientX;
-    touchStartY=e.touches[0].clientY;
-    panStartX=touchStartX;
-    panStartY=touchStartY;
-    panActive=false;
-    pinchActive=false;
-  }else if(e.touches.length===2){
-    // Two touches - let OrbitControls handle pinch-to-zoom and two-finger pan
-    // Don't disable OrbitControls - it natively supports both gestures
-    pinchStartDist=getTouchDist(e.touches[0],e.touches[1]);
-    touchLastDist=pinchStartDist;
-    pinchActive=true;
-    panActive=false;
-  }
-}
-
-function handleTouchMove(e){
-  // DON'T block touch on canvas - let OrbitControls handle it
-  if(e.target.id==='c'||e.target.tagName==='CANVAS'){
-    return;
-  }
-
-  // Block if gesture started on UI element
-  if(gestureBlocked)return;
-
-  // Prevent default to avoid scrolling
-  e.preventDefault();
-
-  if(e.touches.length===1&&!pinchActive){
-    const dx=e.touches[0].clientX-panStartX;
-    const dy=e.touches[0].clientY-panStartY;
-    const dist=Math.sqrt(dx*dx+dy*dy);
-
-    // Start pan if moved more than threshold
-    if(dist>8){
-      panActive=true;
-      // Update orbit controls for camera rotation
-      const sensitivity=0.004;
-      E.controls().azimuthAngle-=dx*sensitivity;
-      E.controls().polarAngle-=dy*sensitivity;
-      E.controls().update();
-      panStartX=e.touches[0].clientX;
-      panStartY=e.touches[0].clientY;
-    }
-  }
-  // Two-finger gestures (pinch-to-zoom and two-finger pan) are handled natively by OrbitControls
-  // Don't intercept them here to avoid conflicts
-}
-
-function handleTouchEnd(e){
-  if(gestureBlocked)return;
-
-  const touchDuration=Date.now()-touchStartTime;
-
-  // Handle pinch end
-  if(pinchActive){
-    pinchActive=false;
-    return;
-  }
-
-  // Handle tap vs swipe
-  if(!panActive&&touchDuration<250){
-    const dx=e.changedTouches[0].clientX-touchStartX;
-    const dy=e.changedTouches[0].clientY-touchStartY;
-    const tapDist=Math.sqrt(dx*dx+dy*dy);
-
-    // Tap detected
-    if(tapDist<10){
-      // Check for double tap
-      if(doubleTapTimer){
-        clearTimeout(doubleTapTimer);
-        doubleTapTimer=null;
-        // Double tap - reset view
-        E.resetView();
-      }else{
-        // Single tap - set timer for potential double tap
-        doubleTapTimer=setTimeout(()=>{
-          doubleTapTimer=null;
-        },300);
-      }
-    }
-
-    // Swipe detected
-    if(tapDist>50){
-      const angle=Math.atan2(dy,dx)*180/Math.PI;
-      const absAngle=Math.abs(angle);
-
-      // Horizontal swipe
-      if(absAngle<45||absAngle>135){
-        if(angle>0){
-          // Swipe left - rotate camera right
-          E.controls().azimuthAngle+=0.3;
-        }else{
-          // Swipe right - rotate camera left
-          E.controls().azimuthAngle-=0.3;
-        }
-        E.controls().update();
-      }
-      // Vertical swipe
-      else{
-        if(angle>0){
-          // Swipe up - look up
-          E.controls().polarAngle-=0.2;
-        }else{
-          // Swipe down - look down
-          E.controls().polarAngle+=0.2;
-        }
-        E.controls().update();
-      }
-    }
-  }
-
-  panActive=false;
-  gestureBlocked=false;
-}
-
-// Handle keyboard shortcuts for mobile
-function handleKey(e){
-  // Volume buttons for zoom on mobile
-  if(e.key==='VolumeUp'){E.zoom(1);}
-  if(e.key==='VolumeDown'){E.zoom(-1);}
-}
-
-function init(){
-  // DON'T add custom gesture listeners to canvas - OrbitControls handles all touch
-  // Only handle keyboard
-  document.addEventListener('keydown',handleKey);
-}
-
-return{init};
-})();
 
 // ═══ BOOT ═══
 /**
@@ -2459,16 +2521,32 @@ const ProgressTracker = (() => {
     checkReady();
   }
 
+  let interactiveReady = false;
+
+  function showEnterButton() {
+    if (interactiveReady) return;
+    interactiveReady = true;
+    if (enterBtn) {
+      enterBtn.style.display = '';
+    }
+  }
+
   function checkReady() {
+    // Allow users to enter the 3D tour immediately once the scene is built
+    // (don't trap them waiting up to 90s for 79MB background SW offline caching!)
+    const sceneReady = PHASES.appInit.done && PHASES.model.done && PHASES.scene.done;
+    if (sceneReady) {
+      showEnterButton();
+    }
+
     const allDone = Object.values(PHASES).every(p => p.done);
     if (allDone && !offlineReady) {
       offlineReady = true;
-      // Show offline ready badge
+      showEnterButton();
       if (offlineEl) {
         offlineEl.style.display = 'flex';
         void offlineEl.offsetWidth;
         offlineEl.classList.add('show');
-        // Auto-hide after 5 seconds
         setTimeout(() => {
           offlineEl.classList.remove('show');
           setTimeout(() => {
@@ -2476,20 +2554,17 @@ const ProgressTracker = (() => {
           }, 400);
         }, 5000);
       }
-      // Show enter button
-      if (enterBtn) {
-        enterBtn.style.display = '';
-      }
-      console.log('[Progress] ✓ 100% — Ready for offline use');
+      console.log('[Progress] 100% — Ready for offline use');
     }
   }
 
   // Expose global API for boot() and SW
   window.setProgress = markPhase;
+  window.setProgressLabel = updateUI;
   window.updateSWProgress = updateSWCacheProgress;
   window.updateImageProgress = updateImageProgress;
   window.markSWDone = markSWDone;
-  window.markAppLoaded = () => markPhase('scene', 'Building scene…');
+  window.markAppLoaded = () => markPhase('scene', 'Ready — caching assets in background…');
 
   return {
     init() {
@@ -2516,10 +2591,15 @@ function showToast(message, type = 'info', duration = 3000) {
     warning: '⚠'
   };
   
-  toast.innerHTML = `
-    <span class="global-toast-icon">${icons[type] || icons.info}</span>
-    <span class="global-toast-msg">${message}</span>
-  `;
+  const iconSpan = document.createElement('span');
+  iconSpan.className = 'global-toast-icon';
+  iconSpan.textContent = icons[type] || icons.info;
+
+  const msgSpan = document.createElement('span');
+  msgSpan.className = 'global-toast-msg';
+  msgSpan.textContent = String(message == null ? '' : message);
+
+  toast.append(iconSpan, msgSpan);
   
   document.body.appendChild(toast);
   
@@ -2705,55 +2785,68 @@ async function boot(){
   E.init();
   ProgressTracker.init();
 
-  // Phase 1: App Init (5%)
-  setProgress('appInit', 'Loading tour data…');
+  // Phase 1: Brand config & tour data (5%)
+  window.setProgressLabel?.('Loading tour data…');
+  if (window.BRAND_READY) {
+    try { await window.BRAND_READY; } catch (_) {}
+  }
   try{window.TD=await AL.json(CFG.dataPath)}catch(e){console.warn('No tour-data.json');window.TD={projectName:'Demo',units:[],hotspots:[],gallery:[]};}
   window.TD.units=window.TD.units||[];window.TD.hotspots=window.TD.hotspots||[];window.TD.gallery=window.TD.gallery||[];
   window.TD.units.forEach(u=>{u.id=u.id||u.unitNumber||u.name;u.description=u.description||u.desc||'';u.features=u.features||[];});
+  setProgress('appInit', 'Tour data loaded');
 
-  // Phase 2: Firebase (15%)
-  console.log('[boot] Waiting for availability data...');
-  setProgress('firebase', 'Connecting Firebase…');
+  // Phase 2: Firebase availability (15%)
+  window.setProgressLabel?.('Connecting Firebase…');
   await loadAvailabilityData();
+  setProgress('firebase', 'Availability synced');
 
-  // Initialize 3D scene and UI
+  // Initialize 3D scene and intro
   UI.populateIntro();
   E.configure(window.TD);
 
   // Phase 3: 3D Model (25%)
-  setProgress('model', 'Loading 3D model…');
+  window.setProgressLabel?.('Loading 3D model…');
   if(window.TD.hdri){try{E.setEnv(await AL.hdri(window.TD.hdri))}catch(e){E.setFallbackBg()}}else E.setFallbackBg();
-  if(window.TD.modelFile){try{Mdl.load(await AL.glb(window.TD.modelFile,'Building'))}catch(e){Mdl.fallback()}}else Mdl.fallback();
+  if(window.TD.modelFile){
+    try{Mdl.load(await AL.glb(window.TD.modelFile,'Building'))}
+    catch(e){console.error('[boot] Model load error:',e);Mdl.fallback()}
+  }else Mdl.fallback();
+  setProgress('model', '3D model ready');
 
-  // Phase 4: Images (15%)
-  setProgress('images', 'Loading images…');
-  const urls=new Set();window.TD.gallery.forEach(g=>{if(g.url)urls.add(g.url)});window.TD.units.slice(0,16).forEach(u=>{if(u.image)urls.add(u.image)});
+  // Phase 4: Images (15%) — preload images only (videos skipped inside AL.imgs)
+  window.setProgressLabel?.('Loading images…');
+  const urls=new Set();
+  window.TD.gallery.forEach(g=>{if(g?.url)urls.add(g.url)});
+  window.TD.units.slice(0,16).forEach(u=>{if(u?.image)urls.add(u.image)});
   if(window.TD.media?.heroImage)urls.add(window.TD.media.heroImage);
   window.__imgLoaded=0;
-  if(urls.size)await AL.imgs([...urls].slice(0,15));
-  if(!urls.size)updateImageProgress(1,1);
+  await AL.imgs([...urls].slice(0,15));
+  setProgress('images', 'Images ready');
 
-  // Phase 5: Scene build (15%)
-  setProgress('scene', 'Building scene…');
-  U.build();HS.build();Srch.init();Gal.init();UI.init();UI.populateProject();Gestures.init();
+  // Phase 5: Scene build (15%) — marks tour interactive immediately
+  window.setProgressLabel?.('Building scene…');
+  U.build();HS.build();Srch.init();Gal.init();UI.init();UI.populateProject();
   AL.done();
 
-  // Wait a moment to ensure AvailabilitySystem is fully initialized
+  // Wire header admin button (open login modal if signed out, or admin panel if signed in — never both overlapping)
   setTimeout(() => {
-    // Show login button in header if not logged in (default state)
     const loginHdrBtn = document.getElementById('login-hdr-btn');
     const sys = window.AvailabilitySystemCore || window.AvailabilitySystem;
 
     if (loginHdrBtn) {
-      // Show login button by default (will be hidden by _updateAuthUI if user is logged in)
-      loginHdrBtn.style.display = 'flex';
-      // Add click handler
+      if (!sys?.isAuthenticated?.()) {
+        loginHdrBtn.style.display = 'flex';
+      }
       loginHdrBtn.onclick = () => {
-        if (window.AvailabilitySystem && typeof window.AvailabilitySystem.showLoginModal === 'function') {
-          window.AvailabilitySystem.showLoginModal();
-          window.AvailabilitySystem.showAdminPanel();
+        const s = window.AvailabilitySystemCore || window.AvailabilitySystem;
+        if (!s) {
+          showToast('Availability system is still loading…', 'info');
+          return;
+        }
+        if (typeof s.isAuthenticated === 'function' && s.isAuthenticated()) {
+          s.showAdminPanel?.();
         } else {
-          alert('Availability system not ready yet. Please wait a moment and try again.');
+          s.showLoginModal?.();
         }
       };
     }
@@ -2808,7 +2901,9 @@ async function boot(){
   }, 150);
 
   document.getElementById('intro-enter').onclick=()=>document.getElementById('intro').classList.add('gone');
-  document.getElementById('c').addEventListener('click',U.onClick);
+  const mainCanvas=document.getElementById('c');
+  mainCanvas.addEventListener('pointerdown',U.onPointerDown);
+  mainCanvas.addEventListener('click',U.onClick);
 
   // ═══ SKY/Cloud Controls (COMMENTED OUT) ═══
   /*
@@ -2876,39 +2971,54 @@ async function boot(){
   let deferredPrompt=null;
   const installBtn=document.getElementById('install-btn');
 
-  // Only clean old caches on first visit or when SW version changes
-  // This preserves cached assets for fast repeat visits
+  // Clean only legacy un-scoped `tour-v*` caches from pre-v14 releases
+  // (never delete another brand's `tour-<brand>-v14` cache on the same origin)
   async function cleanOldCaches(){
+    if (!('caches' in window)) return;
     const names = await caches.keys();
     for (const name of names) {
-      // Only delete caches from our app (not other PWAs)
-      if (name.startsWith('tour-v') && name !== 'tour-v13') {
+      if (/^tour-v\d+$/.test(name)) {
         await caches.delete(name);
-        console.log('[PWA] Cleaned old cache:', name);
+        console.log('[PWA] Cleaned legacy cache:', name);
       }
     }
   }
 
-  // Clean old caches once per session (not on every load)
+  // Clean legacy caches once per session
   if (!sessionStorage.getItem('sw-cleaned')) {
     cleanOldCaches().then(() => {
       sessionStorage.setItem('sw-cleaned', 'true');
+    }).catch(() => {});
+  }
+
+  // Reload automatically when user accepts a new SW update
+  let reloadingForUpdate = false;
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloadingForUpdate) return;
+      if (sessionStorage.getItem('sw-user-updating') === '1') {
+        reloadingForUpdate = true;
+        sessionStorage.removeItem('sw-user-updating');
+        window.location.reload();
+      }
     });
   }
 
-  // Register service worker with retry
-  // Use default scope (current directory)
+  // Register service worker with retry (scoped to current brand directory)
   if ('serviceWorker' in navigator) {
     let retries = 0;
     const maxRetries = 3;
     function registerSW() {
       navigator.serviceWorker.register('./sw.js', {scope: './'}).then((reg)=>{
-        if (reg.waiting) {
+        if (reg.waiting && navigator.serviceWorker.controller) {
+          showUpdatePrompt(reg);
+        } else if (reg.waiting) {
           reg.waiting.postMessage('SKIP_WAITING');
         }
 
         reg.addEventListener('updatefound', () => {
           const newWorker = reg.installing;
+          if (!newWorker) return;
           newWorker.addEventListener('statechange', () => {
             if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
               showUpdatePrompt(reg);
@@ -2919,25 +3029,30 @@ async function boot(){
         });
 
         let cachingTriggered = false;
+        let triggerAttempts = 0;
         function triggerCaching(){
           if (cachingTriggered) return;
           if (navigator.serviceWorker.controller) {
             cachingTriggered = true;
             setTimeout(() => {
-              navigator.serviceWorker.controller.postMessage('CACHE_EVERYTHING');
-            }, 3000);
-          } else {
+              navigator.serviceWorker.controller?.postMessage('CACHE_EVERYTHING');
+            }, 2500);
+          } else if (triggerAttempts++ < 15) {
             setTimeout(triggerCaching, 1000);
           }
         }
 
-        window.addEventListener('load', () => {
-          setTimeout(triggerCaching, 2000);
-        });
+        if (document.readyState === 'complete') {
+          setTimeout(triggerCaching, 1500);
+        } else {
+          window.addEventListener('load', () => {
+            setTimeout(triggerCaching, 1500);
+          }, { once: true });
+        }
 
         setTimeout(() => {
-          markSWDone('✓ Ready (some assets cached)');
-        }, 90000);
+          markSWDone('Ready (background caching active)');
+        }, 45000);
       }).catch((err)=>{
         retries++;
         console.error('[PWA] Registration error (attempt '+retries+'/'+maxRetries+'):', err.message);
@@ -3003,16 +3118,16 @@ async function boot(){
     const banner = document.createElement('div');
     banner.id = 'update-banner';
     banner.innerHTML = `
-      <div style="position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:10000;background:var(--bg2);border:1px solid var(--pri);border-radius:12px;padding:12px 16px;box-shadow:0 4px 24px rgba(0,0,0,0.3);display:flex;align-items:center;gap:12px;max-width:90vw;animation:slideUp 0.3s ease-out">
+      <div style="position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:10000;background:var(--card);border:1px solid var(--pri);border-radius:12px;padding:12px 16px;box-shadow:0 4px 24px rgba(0,0,0,0.3);display:flex;align-items:center;gap:12px;max-width:90vw;animation:updateBannerSlideUp 0.3s ease-out">
         <div style="flex:1;min-width:0">
-          <div style="color:var(--pri);font-size:11px;font-weight:700;margin-bottom:2px">✨ New Version Available</div>
+          <div style="color:var(--pri-text,var(--pri));font-size:11px;font-weight:700;margin-bottom:2px">✨ New Version Available</div>
           <div style="color:var(--t2);font-size:10px">Update to get the latest features and improvements</div>
         </div>
         <button id="update-btn" style="background:var(--pri);color:#fff;border:none;padding:8px 16px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;transition:opacity 0.2s">Update Now</button>
         <button id="update-dismiss" style="background:transparent;border:none;color:var(--t3);font-size:16px;cursor:pointer;padding:4px 8px;transition:color 0.2s">✕</button>
       </div>
       <style>
-        @keyframes slideUp {
+        @keyframes updateBannerSlideUp {
           from { transform: translateX(-50%) translateY(100px); opacity: 0; }
           to { transform: translateX(-50%) translateY(0); opacity: 1; }
         }
@@ -3022,15 +3137,22 @@ async function boot(){
     `;
     document.body.appendChild(banner);
 
-    // Update button click - reload and activate new version
+    // Update button click - activate waiting SW and reload on controllerchange
     const updateBtn = document.getElementById('update-btn');
     if (updateBtn) {
       updateBtn.addEventListener('click', () => {
         banner.remove();
         if (reg && reg.waiting) {
+          sessionStorage.setItem('sw-user-updating', '1');
           reg.waiting.postMessage('SKIP_WAITING');
+          // Fallback reload in case controllerchange does not fire promptly
+          setTimeout(() => {
+            if (sessionStorage.getItem('sw-user-updating') === '1') {
+              sessionStorage.removeItem('sw-user-updating');
+              window.location.reload();
+            }
+          }, 2500);
         } else {
-          // Fallback: force reload
           window.location.reload();
         }
       });
@@ -3242,17 +3364,8 @@ boot();
         <button type="submit" id="auth-submit" class="am-btn am-btn-primary" data-brand-label="auth.signInBtn">Sign In</button>
       </form>
       <div class="am-demo-info">
-        <small id="auth-demo-info">Loading...</small>
+        <small id="auth-demo-info">Sign in with your assigned Firebase account</small>
       </div>
-      <script>
-        (function(){
-          const auth = window.BRAND.auth || {};
-          const users = auth.demoUsers || {};
-          const emails = Object.keys(users);
-          const el = document.getElementById('auth-demo-info');
-          if (el) el.innerHTML = emails.length ? 'Demo accounts:<br>' + emails.join(' / ') : 'No demo accounts configured';
-        })();
-      </script>
     </div>
   </div>
 </div>
@@ -3292,20 +3405,5 @@ boot();
     </div>
   </div>
 </div>
-
-<script>
-// Online/offline status
-function updateOnlineStatus(){
-  const el=document.getElementById('connection-status');
-  if(el){
-    const online=navigator.onLine;
-    el.className='connection-status '+(online?'online':'offline');
-    el.querySelector('.cs-txt').textContent=online?'Online':'Offline';
-  }
-}
-window.addEventListener('online',updateOnlineStatus);
-window.addEventListener('offline',updateOnlineStatus);
-updateOnlineStatus();
-</script>
 </body>
 </html>

@@ -3,39 +3,48 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#0a1628">
+  <meta name="theme-color" content="#0a1628" id="offline-theme-meta">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <link rel="apple-touch-icon" href="icon-192.png">
   <title>Offline - 3D Property Tour</title>
   <style>
+    :root {
+      --bg: #0a1628;
+      --pri: #1a5276;
+      --pri-l: #2980b9;
+      --text: #e8edf5;
+      --muted: #b0b8c4;
+    }
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #0a1628;
+      background: var(--bg);
       min-height: 100vh;
       display: flex;
       align-items: center;
       justify-content: center;
-      color: #e8e8e8;
+      color: var(--text);
       padding: 20px;
     }
-    .box { text-align: center; max-width: 400px; }
+    .box { text-align: center; max-width: 420px; width: 100%; }
     .icon { font-size: 64px; margin-bottom: 20px; }
     h1 { font-size: 24px; margin-bottom: 12px; }
-    p { color: #b0b8c4; margin-bottom: 20px; line-height: 1.5; }
+    p { color: var(--muted); margin-bottom: 20px; line-height: 1.5; }
     button {
-      background: #1a5276;
+      background: var(--pri);
       color: #fff;
       border: none;
-      padding: 12px 24px;
-      font-size: 16px;
+      padding: 12px 22px;
+      font-size: 15px;
+      font-weight: 600;
       border-radius: 8px;
       cursor: pointer;
-      margin: 5px;
+      transition: background 0.2s, transform 0.15s;
     }
-    button:hover { background: #2980b9; }
+    button:hover { background: var(--pri-l); transform: translateY(-1px); }
+    button:focus-visible { outline: 2px solid var(--pri-l); outline-offset: 2px; }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -46,73 +55,119 @@
     .status {
       margin-top: 20px;
       padding: 12px;
-      background: rgba(56, 139, 253, 0.1);
-      border: 1px solid rgba(56, 139, 253, 0.3);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.16);
       border-radius: 8px;
       font-size: 14px;
-      color: #b0b8c4;
+      color: var(--muted);
     }
   </style>
 </head>
 <body>
-  <div class="box">
-    <div class="icon">📡</div>
+  <main class="box">
+    <div class="icon" aria-hidden="true">📡</div>
     <h1 id="offline-title">You're Offline</h1>
     <p id="offline-desc">Your cached data is still available. You can browse previously loaded content.</p>
-    <div class="actions">
-      <button onclick="window.location.href='index.html'" id="offline-view-btn">🏠 View Cached Tour</button>
-      <button onclick="window.location.reload()">🔄 Try Again</button>
+    <div class="actions" id="offline-actions">
+      <button type="button" id="offline-view-btn">🏠 View Cached Tour</button>
+      <button type="button" id="offline-retry-btn">🔄 Try Again</button>
     </div>
-    <div class="status" id="status">Checking connection...</div>
-  </div>
+    <div class="status" id="status" role="status" aria-live="polite">Checking connection…</div>
+  </main>
   <script>
-    // Try to load brand config for offline page customization
     (function() {
-      fetch('brand-config.json')
-        .then(r => r.json())
+      'use strict';
+      const HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+      let reloadScheduled = false;
+
+      document.getElementById('offline-view-btn').addEventListener('click', () => {
+        window.location.href = './index.html';
+      });
+      document.getElementById('offline-retry-btn').addEventListener('click', () => {
+        window.location.reload();
+      });
+
+      // Customize branding/theme from cached brand-config.json if available
+      fetch('./brand-config.json')
+        .then(r => (r.ok ? r.json() : null))
         .then(data => {
+          if (!data || typeof data !== 'object') return;
           const seo = data.seo || {};
           const ui = data.ui || {};
           const labels = ui.labels || {};
+          const theme = data.theme || {};
+          const root = document.documentElement;
 
-          if (seo.offlinePageTitle) document.title = seo.offlinePageTitle;
+          if (theme.bgDark && HEX_RE.test(theme.bgDark)) {
+            root.style.setProperty('--bg', theme.bgDark);
+            const meta = document.getElementById('offline-theme-meta');
+            if (meta) meta.setAttribute('content', theme.bgDark);
+          }
+          if (theme.primary && HEX_RE.test(theme.primary)) {
+            root.style.setProperty('--pri', theme.primary);
+          }
+          if (theme.primaryLight && HEX_RE.test(theme.primaryLight)) {
+            root.style.setProperty('--pri-l', theme.primaryLight);
+          }
+          if (seo.offlinePageTitle) {
+            document.title = String(seo.offlinePageTitle);
+          } else if (data.brand && data.brand.companyName) {
+            document.title = 'Offline - ' + String(data.brand.companyName);
+          }
           if (labels.enterButton) {
             const btn = document.getElementById('offline-view-btn');
-            if (btn) btn.textContent = '🏠 ' + labels.enterButton;
+            if (btn) btn.textContent = '🏠 ' + String(labels.enterButton);
           }
         })
         .catch(() => {});
-    })();
 
-    function update() {
-      const el = document.getElementById('status');
-      if (navigator.onLine) {
-        el.textContent = '✅ Back online!';
-        setTimeout(() => window.location.reload(), 1000);
-      } else {
-        el.textContent = 'Still offline - cached data available';
-      }
-    }
-
-    // Check if we have cached data available
-    function checkCachedData() {
-      if ('serviceWorker' in navigator) {
-        caches.keys().then(names => {
-          const tourCaches = names.filter(n => n.startsWith('tour-v'));
-          if (tourCaches.length === 0) {
-            document.getElementById('status').textContent = '⚠️ No cached data available. Please go online first.';
-            document.querySelector('.actions').style.display = 'none';
-          } else {
-            console.log('Found ' + tourCaches.length + ' cached version(s):', tourCaches.join(', '));
+      function updateStatus() {
+        const el = document.getElementById('status');
+        if (!el) return;
+        if (navigator.onLine) {
+          el.textContent = '✅ Connection detected — click Try Again or wait to reload…';
+          if (!reloadScheduled) {
+            reloadScheduled = true;
+            setTimeout(() => {
+              if (navigator.onLine) window.location.href = './index.html';
+              else reloadScheduled = false;
+            }, 1500);
           }
-        }).catch(() => {});
+        } else {
+          el.textContent = 'Still offline — checking cached tour data…';
+          checkCachedData();
+        }
       }
-    }
 
-    window.addEventListener('online', update);
-    window.addEventListener('offline', update);
-    update();
-    checkCachedData();
+      function checkCachedData() {
+        const statusEl = document.getElementById('status');
+        const viewBtn = document.getElementById('offline-view-btn');
+        if (typeof caches === 'undefined' || !caches.keys) {
+          if (statusEl) statusEl.textContent = 'Offline — browser cache inspection is unavailable.';
+          return;
+        }
+        caches.keys()
+          .then(names => {
+            const tourCaches = names.filter(n => n.startsWith('tour-'));
+            if (tourCaches.length === 0) {
+              if (statusEl) {
+                statusEl.textContent = '⚠️ No cached tour data found yet. Please reconnect online once to download the tour.';
+              }
+              if (viewBtn) viewBtn.style.display = 'none';
+            } else {
+              if (statusEl) statusEl.textContent = 'Offline — cached tour data is ready to view.';
+              if (viewBtn) viewBtn.style.display = '';
+            }
+          })
+          .catch(() => {
+            if (statusEl) statusEl.textContent = 'Still offline — cached data may be available.';
+          });
+      }
+
+      window.addEventListener('online', updateStatus);
+      window.addEventListener('offline', updateStatus);
+      updateStatus();
+    })();
   </script>
 </body>
 </html>

@@ -20,14 +20,14 @@
     "lng": 38.78
   },
   "defaultCamera": [
-    0,
-    5,
-    25
+    148,
+    72,
+    118
   ],
   "defaultTarget": [
-    0,
-    5,
-    0
+    44,
+    29,
+    13
   ],
   "modelFile": "model/building.glb",
   "modelTransform": {
@@ -72,22 +72,70 @@
     "transport": []
   },
   "amenities": [
-    {"icon": "🏊", "name": "Swimming Pool"},
-    {"icon": "🏋️", "name": "Fitness Center"},
-    {"icon": "❄️", "name": "Air Conditioning"},
-    {"icon": "🛗", "name": "High-Speed Elevators"},
-    {"icon": "🔒", "name": "24/7 Security"},
-    {"icon": "⚡", "name": "Backup Generator"},
-    {"icon": "🅿️", "name": "Underground Parking"},
-    {"icon": "🧺", "name": "Laundry Room"},
-    {"icon": "📶", "name": "WiFi Ready"},
-    {"icon": "🪟", "name": "Window Coverings"},
-    {"icon": "🚿", "name": "Guest Bathroom"},
-    {"icon": "🍳", "name": "Modern Kitchen"},
-    {"icon": "🛏️", "name": "2-3 Bedroom Units"},
-    {"icon": "📐", "name": "Up to 217 sqm"},
-    {"icon": "🌇", "name": "City Views"},
-    {"icon": "💳", "name": "Flexible Payment"}
+    {
+      "icon": "🏊",
+      "name": "Swimming Pool"
+    },
+    {
+      "icon": "🏋️",
+      "name": "Fitness Center"
+    },
+    {
+      "icon": "❄️",
+      "name": "Air Conditioning"
+    },
+    {
+      "icon": "🛗",
+      "name": "High-Speed Elevators"
+    },
+    {
+      "icon": "🔒",
+      "name": "24/7 Security"
+    },
+    {
+      "icon": "⚡",
+      "name": "Backup Generator"
+    },
+    {
+      "icon": "🅿️",
+      "name": "Underground Parking"
+    },
+    {
+      "icon": "🧺",
+      "name": "Laundry Room"
+    },
+    {
+      "icon": "📶",
+      "name": "WiFi Ready"
+    },
+    {
+      "icon": "🪟",
+      "name": "Window Coverings"
+    },
+    {
+      "icon": "🚿",
+      "name": "Guest Bathroom"
+    },
+    {
+      "icon": "🍳",
+      "name": "Modern Kitchen"
+    },
+    {
+      "icon": "🛏️",
+      "name": "2-3 Bedroom Units"
+    },
+    {
+      "icon": "📐",
+      "name": "Up to 217 sqm"
+    },
+    {
+      "icon": "🌇",
+      "name": "City Views"
+    },
+    {
+      "icon": "💳",
+      "name": "Flexible Payment"
+    }
   ],
   "features": [],
   "hotspots": [
@@ -96,9 +144,9 @@
       "label": "EV Charging Station",
       "description": "Eco-friendly electric vehicle charging stations available for residents. Conveniently located with fast-charging capability for all EV models.",
       "position": [
-        12,
-        -2,
-        8
+        56.45,
+        0.57,
+        7.69
       ],
       "navTarget": [
         15,
@@ -106,7 +154,7 @@
         12
       ],
       "color": "#10b981",
-      "icon": "\ud83d\udd0c",
+      "icon": "🔌",
       "type": "amenity",
       "images": [],
       "videos": [
@@ -118,9 +166,9 @@
       "label": "Green Terrace",
       "description": "Landscaped rooftop terrace with seating areas, walking paths, and city views. A peaceful retreat above the city.",
       "position": [
-        0,
-        68,
-        0
+        46.55,
+        71.46,
+        23.55
       ],
       "navTarget": [
         0,
@@ -128,7 +176,7 @@
         0
       ],
       "color": "#22c55e",
-      "icon": "\ud83c\udf31",
+      "icon": "🌱",
       "type": "amenity",
       "images": [
         "project/hotspots/green_terrace/swimming-pool-amenity.webp"
@@ -457,7 +505,7 @@
         "1 Large Balcony",
         "1 Kitchen"
       ],
-      "description": "Spacious three-bedroom with an expansive 12m\u00b2 balcony and generous kitchen, ideal for families who love entertaining.",
+      "description": "Spacious three-bedroom with an expansive 12m² balcony and generous kitchen, ideal for families who love entertaining.",
       "assets": {
         "images": [
           "unit-image-video/3-bed-03/scene-73.webp",
@@ -866,7 +914,7 @@
       "price": 14880000,
       "priceFormatted": "ETB 14,880,000",
       "status": "Sold",
-      "description": "Spacious three-bedroom with an expansive 12m\u00b2 balcony and generous kitchen, ideal for families who love entertaining.",
+      "description": "Spacious three-bedroom with an expansive 12m² balcony and generous kitchen, ideal for families who love entertaining.",
       "features": [
         "3 Beds",
         "2 Baths",
@@ -1565,7 +1613,7 @@
       "price": 14880000,
       "priceFormatted": "ETB 14,880,000",
       "status": "Reserved",
-      "description": "Spacious three-bedroom with an expansive 12m\u00b2 balcony and generous kitchen, ideal for families who love entertaining.",
+      "description": "Spacious three-bedroom with an expansive 12m² balcony and generous kitchen, ideal for families who love entertaining.",
       "features": [
         "3 Beds",
         "2 Baths",
@@ -2264,7 +2312,7 @@
       "price": 14880000,
       "priceFormatted": "ETB 14,880,000",
       "status": "Available",
-      "description": "Spacious three-bedroom with an expansive 12m\u00b2 balcony and generous kitchen, ideal for families who love entertaining.",
+      "description": "Spacious three-bedroom with an expansive 12m² balcony and generous kitchen, ideal for families who love entertaining.",
       "features": [
         "3 Beds",
         "2 Baths",
@@ -2963,7 +3011,7 @@
       "price": 14880000,
       "priceFormatted": "ETB 14,880,000",
       "status": "Sold",
-      "description": "Spacious three-bedroom with an expansive 12m\u00b2 balcony and generous kitchen, ideal for families who love entertaining.",
+      "description": "Spacious three-bedroom with an expansive 12m² balcony and generous kitchen, ideal for families who love entertaining.",
       "features": [
         "3 Beds",
         "2 Baths",
@@ -3662,7 +3710,7 @@
       "price": 14880000,
       "priceFormatted": "ETB 14,880,000",
       "status": "Sold",
-      "description": "Spacious three-bedroom with an expansive 12m\u00b2 balcony and generous kitchen, ideal for families who love entertaining.",
+      "description": "Spacious three-bedroom with an expansive 12m² balcony and generous kitchen, ideal for families who love entertaining.",
       "features": [
         "3 Beds",
         "2 Baths",
@@ -4361,7 +4409,7 @@
       "price": 14880000,
       "priceFormatted": "ETB 14,880,000",
       "status": "Sold",
-      "description": "Spacious three-bedroom with an expansive 12m\u00b2 balcony and generous kitchen, ideal for families who love entertaining.",
+      "description": "Spacious three-bedroom with an expansive 12m² balcony and generous kitchen, ideal for families who love entertaining.",
       "features": [
         "3 Beds",
         "2 Baths",
@@ -5060,7 +5108,7 @@
       "price": 14880000,
       "priceFormatted": "ETB 14,880,000",
       "status": "Reserved",
-      "description": "Spacious three-bedroom with an expansive 12m\u00b2 balcony and generous kitchen, ideal for families who love entertaining.",
+      "description": "Spacious three-bedroom with an expansive 12m² balcony and generous kitchen, ideal for families who love entertaining.",
       "features": [
         "3 Beds",
         "2 Baths",
@@ -5759,7 +5807,7 @@
       "price": 14880000,
       "priceFormatted": "ETB 14,880,000",
       "status": "Sold",
-      "description": "Spacious three-bedroom with an expansive 12m\u00b2 balcony and generous kitchen, ideal for families who love entertaining.",
+      "description": "Spacious three-bedroom with an expansive 12m² balcony and generous kitchen, ideal for families who love entertaining.",
       "features": [
         "3 Beds",
         "2 Baths",
@@ -6458,7 +6506,7 @@
       "price": 14880000,
       "priceFormatted": "ETB 14,880,000",
       "status": "Reserved",
-      "description": "Spacious three-bedroom with an expansive 12m\u00b2 balcony and generous kitchen, ideal for families who love entertaining.",
+      "description": "Spacious three-bedroom with an expansive 12m² balcony and generous kitchen, ideal for families who love entertaining.",
       "features": [
         "3 Beds",
         "2 Baths",
@@ -7157,7 +7205,7 @@
       "price": 14880000,
       "priceFormatted": "ETB 14,880,000",
       "status": "Sold",
-      "description": "Spacious three-bedroom with an expansive 12m\u00b2 balcony and generous kitchen, ideal for families who love entertaining.",
+      "description": "Spacious three-bedroom with an expansive 12m² balcony and generous kitchen, ideal for families who love entertaining.",
       "features": [
         "3 Beds",
         "2 Baths",
@@ -7856,7 +7904,7 @@
       "price": 14880000,
       "priceFormatted": "ETB 14,880,000",
       "status": "Sold",
-      "description": "Spacious three-bedroom with an expansive 12m\u00b2 balcony and generous kitchen, ideal for families who love entertaining.",
+      "description": "Spacious three-bedroom with an expansive 12m² balcony and generous kitchen, ideal for families who love entertaining.",
       "features": [
         "3 Beds",
         "2 Baths",
@@ -8555,7 +8603,7 @@
       "price": 14880000,
       "priceFormatted": "ETB 14,880,000",
       "status": "Sold",
-      "description": "Spacious three-bedroom with an expansive 12m\u00b2 balcony and generous kitchen, ideal for families who love entertaining.",
+      "description": "Spacious three-bedroom with an expansive 12m² balcony and generous kitchen, ideal for families who love entertaining.",
       "features": [
         "3 Beds",
         "2 Baths",
@@ -9254,7 +9302,7 @@
       "price": 14880000,
       "priceFormatted": "ETB 14,880,000",
       "status": "Sold",
-      "description": "Spacious three-bedroom with an expansive 12m\u00b2 balcony and generous kitchen, ideal for families who love entertaining.",
+      "description": "Spacious three-bedroom with an expansive 12m² balcony and generous kitchen, ideal for families who love entertaining.",
       "features": [
         "3 Beds",
         "2 Baths",
@@ -9953,7 +10001,7 @@
       "price": 14880000,
       "priceFormatted": "ETB 14,880,000",
       "status": "Reserved",
-      "description": "Spacious three-bedroom with an expansive 12m\u00b2 balcony and generous kitchen, ideal for families who love entertaining.",
+      "description": "Spacious three-bedroom with an expansive 12m² balcony and generous kitchen, ideal for families who love entertaining.",
       "features": [
         "3 Beds",
         "2 Baths",
@@ -10652,7 +10700,7 @@
       "price": 14880000,
       "priceFormatted": "ETB 14,880,000",
       "status": "Sold",
-      "description": "Spacious three-bedroom with an expansive 12m\u00b2 balcony and generous kitchen, ideal for families who love entertaining.",
+      "description": "Spacious three-bedroom with an expansive 12m² balcony and generous kitchen, ideal for families who love entertaining.",
       "features": [
         "3 Beds",
         "2 Baths",

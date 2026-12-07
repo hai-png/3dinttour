@@ -1,6 +1,5 @@
 {
   "version": "1.0.0",
-
   "brand": {
     "companyName": "Temer Real Estate",
     "shortName": "Temer Tower",
@@ -8,7 +7,6 @@
     "logo": "project/temerlogo.png",
     "developerLogo": "project/temerlogo.png"
   },
-
   "theme": {
     "primary": "#22c55e",
     "primaryDark": "#16a34a",
@@ -39,7 +37,6 @@
       "borderMedium": "rgba(255,255,255,.15)"
     }
   },
-
   "pwa": {
     "name": "Temer Property Tours",
     "shortName": "Temer Tours",
@@ -49,7 +46,6 @@
     "icon192": "icon-192.png",
     "icon512": "icon-512.png"
   },
-
   "contact": {
     "phones": [
       {
@@ -75,17 +71,26 @@
       "message": "Hello Temer Real Estate, I'm interested in learning more about your properties."
     },
     "social": {
-      "facebook": { "enabled": false },
-      "twitter": { "enabled": false },
-      "youtube": { "enabled": false },
-      "instagram": { "enabled": false },
-      "tiktok": { "enabled": false }
+      "facebook": {
+        "enabled": false
+      },
+      "twitter": {
+        "enabled": false
+      },
+      "youtube": {
+        "enabled": false
+      },
+      "instagram": {
+        "enabled": false
+      },
+      "tiktok": {
+        "enabled": false
+      }
     },
     "address": "Addis Ababa, Ethiopia",
     "website": "https://temerrealestate.com",
     "businessHours": "Monday–Saturday: 8:00 AM – 5:00 PM | Sunday: Closed"
   },
-
   "project": {
     "name": "Temer Tower",
     "description": "Luxury residential apartments in Addis Ababa",
@@ -93,25 +98,54 @@
     "buildingType": "Residential",
     "buildingSize": "B+G+15",
     "deliveryTime": "24 Months",
-    "coordinates": { "lat": 9.0100, "lng": 38.7800 }
+    "coordinates": {
+      "lat": 9.01,
+      "lng": 38.78
+    }
   },
-
   "auth": {
-    "adminEmails": ["admin@temerrealestate.com"]
+    "adminEmails": [
+      "admin@temerrealestate.com"
+    ]
   },
-
   "contactForm": {
     "enabled": true,
     "endpoint": "https://temerrealestate.com/api/contact",
     "fields": [
-      { "name": "contact_name", "label": "Your Name", "type": "text", "required": true, "placeholder": "Your Name" },
-      { "name": "contact_email", "label": "Your Email", "type": "email", "required": true, "placeholder": "Your Email" },
-      { "name": "contact_phone", "label": "Your Phone", "type": "tel", "required": false, "placeholder": "Your Phone" },
-      { "name": "contact_content", "label": "Message", "type": "textarea", "required": true, "placeholder": "Type your message..." }
+      {
+        "name": "contact_name",
+        "label": "Your Name",
+        "type": "text",
+        "required": true,
+        "placeholder": "Your Name"
+      },
+      {
+        "name": "contact_email",
+        "label": "Your Email",
+        "type": "email",
+        "required": true,
+        "placeholder": "Your Email"
+      },
+      {
+        "name": "contact_phone",
+        "label": "Your Phone",
+        "type": "tel",
+        "required": false,
+        "placeholder": "Your Phone"
+      },
+      {
+        "name": "contact_content",
+        "label": "Message",
+        "type": "textarea",
+        "required": true,
+        "placeholder": "Type your message..."
+      }
     ],
-    "submitButton": { "label": "Send Message", "icon": "send" }
+    "submitButton": {
+      "label": "Send Message",
+      "icon": "send"
+    }
   },
-
   "displaySettings": {
     "showPhones": true,
     "showEmails": true,
@@ -120,7 +154,6 @@
     "showContactForm": true,
     "showBusinessHours": true
   },
-
   "ui": {
     "labels": {
       "detailsPanel": "Details",
@@ -220,12 +253,10 @@
       "addDataHint": "Add data to Firebase to get started."
     }
   },
-
   "seo": {
     "metaDescription": "Explore luxury properties with Temer Real Estate. View unit availability, floor plans, and amenities.",
     "offlinePageTitle": "Offline - Temer Tower"
   },
-
   "messages": {
     "auth": {
       "invalidEmail": "Invalid email address.",

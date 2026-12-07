@@ -1,26 +1,42 @@
 {
+  "id": "./",
   "name": "Temer Property Tours",
   "short_name": "Temer Tours",
   "description": "Explore luxury properties with Temer Real Estate",
   "start_url": "./?utm_source=pwa",
   "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#0f0a1a",
   "theme_color": "#0f0a1a",
-  "orientation": "any",
-  "categories": ["business", "lifestyle"],
   "icons": [
     {
       "src": "icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
+  ],
+  "categories": [
+    "business",
+    "lifestyle"
   ]
 }

@@ -20,14 +20,14 @@
     "lng": 38.752639
   },
   "defaultCamera": [
-    1,
-    1,
-    1
+    148,
+    72,
+    118
   ],
   "defaultTarget": [
-    0,
-    0.15,
-    0
+    44,
+    29,
+    13
   ],
   "modelFile": "model/building.glb",
   "modelTransform": {
@@ -169,9 +169,9 @@
       "label": "EV Charging Station",
       "description": "Eco-friendly electric vehicle charging stations available for residents. Conveniently located with fast-charging capability for all EV models.",
       "position": [
-        12,
-        -2,
-        8
+        56.45,
+        0.57,
+        7.69
       ],
       "navTarget": [
         15,
@@ -191,9 +191,9 @@
       "label": "Green Terrace",
       "description": "Landscaped rooftop terrace with seating areas, walking paths, and city views. A peaceful retreat above the city.",
       "position": [
-        0,
-        68,
-        0
+        46.55,
+        71.46,
+        23.55
       ],
       "navTarget": [
         0,

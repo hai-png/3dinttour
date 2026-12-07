@@ -1,6 +1,5 @@
 {
   "version": "1.0.0",
-
   "brand": {
     "companyName": "Ayat Real Estate Share Company",
     "shortName": "Ayat Real Estate",
@@ -8,7 +7,6 @@
     "logo": "project/ayat-logo.png",
     "developerLogo": "project/ayat-logo.png"
   },
-
   "theme": {
     "primary": "#7B1E1E",
     "primaryDark": "#4A0F0F",
@@ -39,7 +37,6 @@
       "borderMedium": "rgba(255,255,255,.15)"
     }
   },
-
   "pwa": {
     "name": "Ayat Property Tours",
     "shortName": "Ayat Tours",
@@ -49,7 +46,6 @@
     "icon192": "icon-192.png",
     "icon512": "icon-512.png"
   },
-
   "contact": {
     "phones": [
       {
@@ -81,28 +77,49 @@
       "message": "Hello Ayat Real Estate, I'm interested in learning more about your properties."
     },
     "social": {
-      "facebook": { "enabled": true, "url": "https://www.facebook.com/ayatshareco/", "handle": "@ayatshareco" },
-      "instagram": { "enabled": true, "url": "https://www.instagram.com/ayatshareco/", "handle": "@ayatshareco" },
-      "youtube": { "enabled": true, "url": "https://www.youtube.com/@ayatshareco", "handle": "Ayat Share Company" },
-      "telegram": { "enabled": true, "url": "https://t.me/ayatshareco", "handle": "@ayatshareco" },
-      "linkedin": { "enabled": false },
-      "tiktok": { "enabled": false }
+      "facebook": {
+        "enabled": true,
+        "url": "https://www.facebook.com/ayatshareco/",
+        "handle": "@ayatshareco"
+      },
+      "instagram": {
+        "enabled": true,
+        "url": "https://www.instagram.com/ayatshareco/",
+        "handle": "@ayatshareco"
+      },
+      "youtube": {
+        "enabled": true,
+        "url": "https://www.youtube.com/@ayatshareco",
+        "handle": "Ayat Share Company"
+      },
+      "telegram": {
+        "enabled": true,
+        "url": "https://t.me/ayatshareco",
+        "handle": "@ayatshareco"
+      },
+      "linkedin": {
+        "enabled": false
+      },
+      "tiktok": {
+        "enabled": false
+      }
     },
     "address": "CMC - behind Micheal Church, Addis Ababa, Ethiopia | P.O.Box: 3372",
     "website": "https://ayatrealestate.com/",
     "businessHours": "Monday–Saturday: 8:00 AM – 5:00 PM | Sunday: Closed"
   },
-
   "project": {
     "name": "Ayat CMC Residential",
     "description": "Luxury residential apartments in CMC, Addis Ababa. 2-4 bedroom units ranging from 40-161 m². Blending luxury, comfort, and community seamlessly.",
-    "location": "CMC - behind Micheal Church, Addis Ababa",
+    "location": "CMC - behind Michael Church, Addis Ababa",
     "buildingType": "Mixed Use Residential",
     "buildingSize": "B+G+15",
     "deliveryTime": "24 Months",
-    "coordinates": { "lat": 9.0400, "lng": 38.7900 }
+    "coordinates": {
+      "lat": 9.04,
+      "lng": 38.79
+    }
   },
-
   "projects": {
     "cmc-residential": {
       "name": "CMC Residential",
@@ -127,7 +144,6 @@
       "type": "Residential"
     }
   },
-
   "amenities": [
     "Power Supply (24hr Generator)",
     "Elevator",
@@ -137,32 +153,87 @@
     "Shopping Access",
     "Transportation"
   ],
-
   "unitTypes": {
-    "duplex": { "name": "Duplex", "bedrooms": 3, "bathrooms": 2, "finish": "Full Finished" },
-    "flat": { "name": "Flat", "bedrooms": 2, "bathrooms": 1, "finish": "Full Finished / Semi-Finished" },
-    "penthouse": { "name": "Penthouse", "bedrooms": 4, "bathrooms": 3, "finish": "Luxury Finished" },
-    "villa": { "name": "Villa", "bedrooms": 5, "bathrooms": 3, "finish": "Full Finished" },
-    "condo": { "name": "Condominium", "bedrooms": 2, "bathrooms": 1, "finish": "Semi-Finished" },
-    "commercial": { "name": "Commercial Space", "bedrooms": 0, "bathrooms": 1, "finish": "Semi-Finished" }
+    "duplex": {
+      "name": "Duplex",
+      "bedrooms": 3,
+      "bathrooms": 2,
+      "finish": "Full Finished"
+    },
+    "flat": {
+      "name": "Flat",
+      "bedrooms": 2,
+      "bathrooms": 1,
+      "finish": "Full Finished / Semi-Finished"
+    },
+    "penthouse": {
+      "name": "Penthouse",
+      "bedrooms": 4,
+      "bathrooms": 3,
+      "finish": "Luxury Finished"
+    },
+    "villa": {
+      "name": "Villa",
+      "bedrooms": 5,
+      "bathrooms": 3,
+      "finish": "Full Finished"
+    },
+    "condo": {
+      "name": "Condominium",
+      "bedrooms": 2,
+      "bathrooms": 1,
+      "finish": "Semi-Finished"
+    },
+    "commercial": {
+      "name": "Commercial Space",
+      "bedrooms": 0,
+      "bathrooms": 1,
+      "finish": "Semi-Finished"
+    }
   },
-
   "auth": {
-    "adminEmails": ["admin@ayatrealestate.com"]
+    "adminEmails": [
+      "admin@ayatrealestate.com"
+    ]
   },
-
   "contactForm": {
     "enabled": true,
     "endpoint": "https://ayatrealestate.com/wp-admin/admin-ajax.php",
     "fields": [
-      { "name": "contact_name", "label": "Your Name", "type": "text", "required": true, "placeholder": "Your Name" },
-      { "name": "contact_email", "label": "Your Email", "type": "email", "required": true, "placeholder": "Your Email" },
-      { "name": "contact_phone", "label": "Your Phone", "type": "tel", "required": false, "placeholder": "Your Phone" },
-      { "name": "contact_content", "label": "Message", "type": "textarea", "required": true, "placeholder": "Type your message..." }
+      {
+        "name": "contact_name",
+        "label": "Your Name",
+        "type": "text",
+        "required": true,
+        "placeholder": "Your Name"
+      },
+      {
+        "name": "contact_email",
+        "label": "Your Email",
+        "type": "email",
+        "required": true,
+        "placeholder": "Your Email"
+      },
+      {
+        "name": "contact_phone",
+        "label": "Your Phone",
+        "type": "tel",
+        "required": false,
+        "placeholder": "Your Phone"
+      },
+      {
+        "name": "contact_content",
+        "label": "Message",
+        "type": "textarea",
+        "required": true,
+        "placeholder": "Type your message..."
+      }
     ],
-    "submitButton": { "label": "Send Message", "icon": "send" }
+    "submitButton": {
+      "label": "Send Message",
+      "icon": "send"
+    }
   },
-
   "displaySettings": {
     "showPhones": true,
     "showEmails": true,
@@ -171,7 +242,6 @@
     "showContactForm": true,
     "showBusinessHours": true
   },
-
   "ui": {
     "labels": {
       "detailsPanel": "Details",
@@ -271,12 +341,10 @@
       "addDataHint": "Add data to Firebase /availability/ path"
     }
   },
-
   "seo": {
     "metaDescription": "Explore properties with Ayat Real Estate Share Company — Pioneer Real Estate Developer in Addis Ababa, Ethiopia. Duplexes, flats, penthouses, villas.",
     "offlinePageTitle": "Offline - Ayat Real Estate"
   },
-
   "messages": {
     "auth": {
       "invalidEmail": "Invalid email address.",

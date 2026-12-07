@@ -94,12 +94,34 @@
       "message": "Hello Metropolitan Real Estate, I'm interested in learning more about your properties."
     },
     "social": {
-      "facebook": { "enabled": true, "url": "https://www.facebook.com/metropolitanaddis/", "handle": "@metropolitanaddis" },
-      "instagram": { "enabled": true, "url": "https://www.instagram.com/metropolitanaddis/", "handle": "@metropolitanaddis" },
-      "twitter": { "enabled": true, "url": "https://twitter.com/metropolitanaddis", "handle": "@metropolitanaddis" },
-      "youtube": { "enabled": true, "url": "https://www.youtube.com/@metropolitanaddis", "handle": "Metropolitan Real Estate" },
-      "linkedin": { "enabled": true, "url": "https://www.linkedin.com/company/metropolitanaddis", "handle": "Metropolitan Real Estate PLC" },
-      "tiktok": { "enabled": false }
+      "facebook": {
+        "enabled": true,
+        "url": "https://www.facebook.com/metropolitanaddis/",
+        "handle": "@metropolitanaddis"
+      },
+      "instagram": {
+        "enabled": true,
+        "url": "https://www.instagram.com/metropolitanaddis/",
+        "handle": "@metropolitanaddis"
+      },
+      "twitter": {
+        "enabled": true,
+        "url": "https://twitter.com/metropolitanaddis",
+        "handle": "@metropolitanaddis"
+      },
+      "youtube": {
+        "enabled": true,
+        "url": "https://www.youtube.com/@metropolitanaddis",
+        "handle": "Metropolitan Real Estate"
+      },
+      "linkedin": {
+        "enabled": true,
+        "url": "https://www.linkedin.com/company/metropolitanaddis",
+        "handle": "Metropolitan Real Estate PLC"
+      },
+      "tiktok": {
+        "enabled": false
+      }
     },
     "address": "Bole Rwanda, Infront of Mamokacha, Addis Ababa, Ethiopia | USA: 28775 W Ray Rd #6-444, Chandler, AZ 85224",
     "website": "https://metropolitanaddis.com/",
@@ -112,7 +134,10 @@
     "buildingType": "Luxury Residential",
     "buildingSize": "B+G+21",
     "deliveryTime": "18 Months",
-    "coordinates": { "lat": 9.0100, "lng": 38.7800 }
+    "coordinates": {
+      "lat": 9.01,
+      "lng": 38.78
+    }
   },
   "projects": {
     "central-tower": {
@@ -172,18 +197,47 @@
     "Automatic Security System"
   ],
   "auth": {
-    "adminEmails": ["admin@metropolitanaddis.com"]
+    "adminEmails": [
+      "admin@metropolitanaddis.com"
+    ]
   },
   "contactForm": {
     "enabled": true,
     "endpoint": "https://metropolitanaddis.com/wp-admin/admin-ajax.php",
     "fields": [
-      { "name": "contact_name", "label": "Your Name", "type": "text", "required": true, "placeholder": "Your Name" },
-      { "name": "contact_email", "label": "Your Email", "type": "email", "required": true, "placeholder": "Your Email" },
-      { "name": "contact_phone", "label": "Your Phone", "type": "tel", "required": false, "placeholder": "Your Phone" },
-      { "name": "contact_content", "label": "Message", "type": "textarea", "required": true, "placeholder": "Type your message..." }
+      {
+        "name": "contact_name",
+        "label": "Your Name",
+        "type": "text",
+        "required": true,
+        "placeholder": "Your Name"
+      },
+      {
+        "name": "contact_email",
+        "label": "Your Email",
+        "type": "email",
+        "required": true,
+        "placeholder": "Your Email"
+      },
+      {
+        "name": "contact_phone",
+        "label": "Your Phone",
+        "type": "tel",
+        "required": false,
+        "placeholder": "Your Phone"
+      },
+      {
+        "name": "contact_content",
+        "label": "Message",
+        "type": "textarea",
+        "required": true,
+        "placeholder": "Type your message..."
+      }
     ],
-    "submitButton": { "label": "Send Message", "icon": "send" }
+    "submitButton": {
+      "label": "Send Message",
+      "icon": "send"
+    }
   },
   "displaySettings": {
     "showPhones": true,
@@ -192,5 +246,141 @@
     "showWhatsApp": true,
     "showContactForm": true,
     "showBusinessHours": true
+  },
+  "ui": {
+    "labels": {
+      "detailsPanel": "Details",
+      "searchPanel": "Unit Search",
+      "searchPlaceholder": "Search units...",
+      "searchButton": "Search",
+      "resetButton": "Reset",
+      "galleryLabel": "Gallery",
+      "contactButton": "Contact",
+      "detailsButton": "Details",
+      "installButton": "Install",
+      "adminLoginTitle": "Admin Login",
+      "floorPlanTitle": "3D Floor Plan",
+      "panoramaTitle": "Panorama",
+      "adminAccessTitle": "Admin Access",
+      "availabilityTitle": "Availability",
+      "enterButton": "Explore Now",
+      "loadingFloorPlan": "Loading 3D Floor Plan...",
+      "loadingGeneric": "Loading..."
+    },
+    "filters": {
+      "allTypes": "All Types",
+      "allStatus": "All Status",
+      "allFloors": "All Floors"
+    },
+    "statusLabels": {
+      "available": "Available",
+      "reserved": "Reserved",
+      "sold": "Sold",
+      "unavailable": "Unavailable"
+    },
+    "unitDetail": {
+      "typeLabel": "Type",
+      "floorLabel": "Floor",
+      "areaLabel": "Area",
+      "priceLabel": "Price",
+      "viewAreaDetails": "View Area Details",
+      "areaNet": "Net",
+      "areaCommon": "Common",
+      "areaTotal": "Total",
+      "floorPlan": "Floor Plan",
+      "panorama": "Panorama",
+      "action3DPlan": "3D Plan"
+    },
+    "projectDetail": {
+      "locationLabel": "Location",
+      "structureLabel": "Structure",
+      "lotLabel": "Lot",
+      "deliveryLabel": "Delivery",
+      "unitsLabel": "Units",
+      "floorsLabel": "Floors",
+      "parkingLabel": "Parking",
+      "basementLabel": "Basement",
+      "amenitiesSection": "Amenities & Features",
+      "nearbySection": "Nearby",
+      "contactSection": "Contact Us",
+      "openInMaps": "Open in Maps",
+      "callButton": "Call",
+      "emailButton": "Email",
+      "whatsappButton": "WhatsApp",
+      "shareButton": "Share"
+    },
+    "contact": {
+      "sectionPhones": "Phone Numbers",
+      "sectionEmail": "Email",
+      "sectionWhatsApp": "WhatsApp",
+      "sectionSocial": "Follow Us",
+      "sectionForm": "Send Message",
+      "chatWithUs": "Chat with us",
+      "callNow": "Call Now",
+      "whatsappLabel": "WhatsApp",
+      "emailLabel": "Email",
+      "shareLabel": "Share",
+      "messageSuccess": "Thank you! Your message has been sent successfully.",
+      "messageError": "Sorry, there was an error sending your message. Please try again."
+    },
+    "install": {
+      "title": "Install This App",
+      "description": "Add this app to your home screen or desktop for offline access anytime.",
+      "button": "Install Now",
+      "successMessage": "App installed successfully!",
+      "dismissMessage": "Install dismissed. You can try again anytime."
+    },
+    "update": {
+      "title": "New Version Available",
+      "description": "Update to get the latest features and improvements.",
+      "button": "Update Now"
+    },
+    "intro": {
+      "loadingText": "Loading Tour...",
+      "loadingLocation": "Loading...",
+      "tagline": "Discover Luxury, Quality and Safety"
+    },
+    "empty": {
+      "noUnitsFound": "No units found",
+      "noUnitsAdmin": "📭 No units found",
+      "addDataHint": "Add data to Firebase /availability/ path"
+    }
+  },
+  "seo": {
+    "metaDescription": "Explore extraordinary living experiences with Metropolitan Real Estate — Where attention to detail meets exceptional living",
+    "offlinePageTitle": "Offline - Metropolitan Real Estate"
+  },
+  "messages": {
+    "auth": {
+      "invalidEmail": "Invalid email address.",
+      "accountDisabled": "Account disabled. Contact admin.",
+      "authFailed": "Authentication failed.",
+      "invalidCredentials": "Invalid credentials.",
+      "signIn": "Sign In",
+      "signingIn": "Signing in...",
+      "signedIn": "Signed in successfully.",
+      "signedOut": "Signed out successfully.",
+      "signInBtn": "Sign In"
+    },
+    "availability": {
+      "updating": "Updating...",
+      "updated": "Availability updated.",
+      "offline": "Offline - changes will sync when online.",
+      "updateFailed": "Update failed.",
+      "unsaved": "Unsaved",
+      "statusLabel": "Status",
+      "notesLabel": "Notes (optional)",
+      "notesPlaceholder": "Add notes...",
+      "loginBtn": "Login",
+      "offlineMessage": "Offline - changes will sync when connection is restored"
+    },
+    "connection": {
+      "restored": "Connection restored - syncing changes...",
+      "offline": "You are now offline - changes will sync when connected.",
+      "offlineReady": "Ready for offline"
+    },
+    "share": {
+      "linkCopied": "Link copied to clipboard!"
+    }
   }
 }

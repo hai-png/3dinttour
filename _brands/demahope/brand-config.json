@@ -88,12 +88,34 @@
       "message": "Hello Dema Hope Real Estate, I'm interested in learning more about your properties."
     },
     "social": {
-      "facebook": { "enabled": true, "url": "https://www.facebook.com/demahoperealestate/", "handle": "@demahoperealestate" },
-      "instagram": { "enabled": true, "url": "https://www.instagram.com/demahoperealestate/", "handle": "@demahoperealestate" },
-      "youtube": { "enabled": true, "url": "https://www.youtube.com/@demahoperealestate", "handle": "Dema Hope Real Estate" },
-      "linkedin": { "enabled": true, "url": "https://www.linkedin.com/company/demahoperealestate", "handle": "Dema Hope Real Estate" },
-      "tiktok": { "enabled": true, "url": "https://www.tiktok.com/@demahoperealestate", "handle": "@demahoperealestate" },
-      "twitter": { "enabled": false }
+      "facebook": {
+        "enabled": true,
+        "url": "https://www.facebook.com/demahoperealestate/",
+        "handle": "@demahoperealestate"
+      },
+      "instagram": {
+        "enabled": true,
+        "url": "https://www.instagram.com/demahoperealestate/",
+        "handle": "@demahoperealestate"
+      },
+      "youtube": {
+        "enabled": true,
+        "url": "https://www.youtube.com/@demahoperealestate",
+        "handle": "Dema Hope Real Estate"
+      },
+      "linkedin": {
+        "enabled": true,
+        "url": "https://www.linkedin.com/company/demahoperealestate",
+        "handle": "Dema Hope Real Estate"
+      },
+      "tiktok": {
+        "enabled": true,
+        "url": "https://www.tiktok.com/@demahoperealestate",
+        "handle": "@demahoperealestate"
+      },
+      "twitter": {
+        "enabled": false
+      }
     },
     "address": "4th Floor, Dema Hope Prime, Signal, Addis Ababa, Ethiopia",
     "website": "https://demahoperealestate.com/",
@@ -106,7 +128,10 @@
     "buildingType": "Residential & Commercial",
     "buildingSize": "B+G+15",
     "deliveryTime": "Available Now",
-    "coordinates": { "lat": 9.0150, "lng": 38.7650 }
+    "coordinates": {
+      "lat": 9.015,
+      "lng": 38.765
+    }
   },
   "projects": {
     "demahope-prime": {
@@ -189,18 +214,52 @@
     }
   },
   "auth": {
-    "adminEmails": ["admin@demahoperealestate.com"]
+    "adminEmails": [
+      "admin@demahoperealestate.com"
+    ]
   },
   "contactForm": {
     "enabled": true,
     "endpoint": "https://demahoperealestate.com/wp-admin/admin-ajax.php",
     "fields": [
-      { "name": "contact_name", "label": "Name", "type": "text", "required": true, "placeholder": "First Name + Last Name" },
-      { "name": "contact_phone", "label": "Phone", "type": "tel", "required": true, "placeholder": "Your Phone Number" },
-      { "name": "property_type", "label": "Property Type", "type": "radio", "required": true, "options": ["Shop", "Apartment"] },
-      { "name": "preferred_sqm", "label": "Preferred Sq Meter", "type": "number", "required": false, "placeholder": "222m²", "min": 1, "max": 500 }
+      {
+        "name": "contact_name",
+        "label": "Name",
+        "type": "text",
+        "required": true,
+        "placeholder": "First Name + Last Name"
+      },
+      {
+        "name": "contact_phone",
+        "label": "Phone",
+        "type": "tel",
+        "required": true,
+        "placeholder": "Your Phone Number"
+      },
+      {
+        "name": "property_type",
+        "label": "Property Type",
+        "type": "radio",
+        "required": true,
+        "options": [
+          "Shop",
+          "Apartment"
+        ]
+      },
+      {
+        "name": "preferred_sqm",
+        "label": "Preferred Sq Meter",
+        "type": "number",
+        "required": false,
+        "placeholder": "222m²",
+        "min": 1,
+        "max": 500
+      }
     ],
-    "submitButton": { "label": "Submit your Interest", "icon": "send" }
+    "submitButton": {
+      "label": "Submit your Interest",
+      "icon": "send"
+    }
   },
   "displaySettings": {
     "showPhones": true,

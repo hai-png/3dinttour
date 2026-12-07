@@ -62,12 +62,14 @@ def scan_media_dirs(brand_dir):
         # Skip hidden and excluded dirs
         dirs[:] = [d for d in dirs if not d.startswith('.') and d not in SKIP_DIRS]
 
-        # Get relative path from brand_dir
+        # Get relative path from brand_dir (always POSIX forward slashes)
         rel_root = os.path.relpath(root, brand_dir)
         if rel_root == '.':
             rel_root = ''
+        else:
+            rel_root = rel_root.replace(os.sep, '/')
 
-        for fname in filenames:
+        for fname in sorted(filenames):
             # Skip hidden files and excluded files
             if fname.startswith('.') or fname in SKIP_FILES:
                 continue
@@ -126,11 +128,12 @@ def main():
         manifest['priorityGroups'][key].append(f['url'])
 
     out_path = os.path.join(brand_dir, 'sw-manifest.json')
-    with open(out_path, 'w') as fp:
+    with open(out_path, 'w', encoding='utf-8') as fp:
         json.dump(manifest, fp, indent=2)
+        fp.write('\n')
 
     print(f"Generated sw-manifest.json: {len(files)} files")
-    for pri_key in sorted(manifest['priorityGroups'].keys()):
+    for pri_key in sorted(manifest['priorityGroups'].keys(), key=int):
         count = len(manifest['priorityGroups'][pri_key])
         print(f"  Priority {pri_key}: {count} files")
 

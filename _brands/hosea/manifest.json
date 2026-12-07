@@ -1,26 +1,42 @@
 {
-  "name": "Yerer Apartment",
-  "short_name": "Yerer",
-  "description": "Explore modern apartments with Hosea Real Estate",
+  "id": "./",
+  "name": "Hosea Property Tours",
+  "short_name": "Hosea Tours",
+  "description": "Explore luxury apartments with Hosea Real Estate",
   "start_url": "./?utm_source=pwa",
   "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#0a1628",
   "theme_color": "#0a1628",
-  "orientation": "any",
-  "categories": ["business", "lifestyle"],
   "icons": [
     {
       "src": "icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
+  ],
+  "categories": [
+    "business",
+    "lifestyle"
   ]
 }

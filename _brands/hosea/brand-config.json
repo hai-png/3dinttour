@@ -1,6 +1,5 @@
 {
   "version": "1.0.0",
-
   "brand": {
     "companyName": "Hosea Real Estate",
     "shortName": "Yerer Apartment",
@@ -8,7 +7,6 @@
     "logo": "project/Hosea-LOGO-12.png",
     "developerLogo": "project/Hosea-LOGO-12.png"
   },
-
   "theme": {
     "primary": "#1a5276",
     "primaryDark": "#0e3a56",
@@ -39,7 +37,6 @@
       "borderMedium": "rgba(255,255,255,.15)"
     }
   },
-
   "pwa": {
     "name": "Hosea Property Tours",
     "shortName": "Hosea Tours",
@@ -49,7 +46,6 @@
     "icon192": "icon-192.png",
     "icon512": "icon-512.png"
   },
-
   "contact": {
     "phones": [
       {
@@ -86,43 +82,79 @@
         "url": "https://www.facebook.com/hosearealestat/",
         "handle": "@hosearealestat"
       },
-      "twitter": { "enabled": false },
-      "youtube": { "enabled": false },
-      "instagram": { "enabled": false },
-      "tiktok": { "enabled": false }
+      "twitter": {
+        "enabled": false
+      },
+      "youtube": {
+        "enabled": false
+      },
+      "instagram": {
+        "enabled": false
+      },
+      "tiktok": {
+        "enabled": false
+      }
     },
     "address": "Bole Medhanialem to Atlas Road, in front of Ethiotelecom, Hosea Real Estate Bldg, 1st Floor, Addis Ababa, Ethiopia",
     "website": "https://hosearealestate.com",
     "businessHours": "Monday–Saturday: 8:00 AM – 5:00 PM | Sunday: Closed"
   },
-
   "project": {
     "name": "Yerer Apartment",
     "description": "Modern residential apartments in Yerer, Addis Ababa, offering quality living spaces with contemporary amenities.",
     "location": "Yerer, Addis Ababa",
     "buildingType": "Residential",
-    "buildingSize": "B+G+12",
-    "deliveryTime": "24 Months",
-    "coordinates": { "lat": 9.0100, "lng": 38.7800 }
+    "buildingSize": "B+G+19+T",
+    "deliveryTime": "30 Months",
+    "coordinates": {
+      "lat": 9.01,
+      "lng": 38.78
+    }
   },
-
   "auth": {
-    "adminEmails": ["admin@hosearealestate.com"],
+    "adminEmails": [
+      "admin@hosearealestate.com"
+    ],
     "note": "Demo credentials removed for security. Use Firebase Auth for production authentication. See firebase-config.js for Firebase setup."
   },
-
   "contactForm": {
     "enabled": true,
     "endpoint": "https://hosearealestate.com/wp-admin/admin-ajax.php",
     "fields": [
-      { "name": "contact_name", "label": "Your Name", "type": "text", "required": true, "placeholder": "Your Name" },
-      { "name": "contact_email", "label": "Your Email", "type": "email", "required": true, "placeholder": "Your Email" },
-      { "name": "contact_phone", "label": "Your Phone", "type": "tel", "required": false, "placeholder": "Your Phone" },
-      { "name": "contact_content", "label": "Message", "type": "textarea", "required": true, "placeholder": "Type your message..." }
+      {
+        "name": "contact_name",
+        "label": "Your Name",
+        "type": "text",
+        "required": true,
+        "placeholder": "Your Name"
+      },
+      {
+        "name": "contact_email",
+        "label": "Your Email",
+        "type": "email",
+        "required": true,
+        "placeholder": "Your Email"
+      },
+      {
+        "name": "contact_phone",
+        "label": "Your Phone",
+        "type": "tel",
+        "required": false,
+        "placeholder": "Your Phone"
+      },
+      {
+        "name": "contact_content",
+        "label": "Message",
+        "type": "textarea",
+        "required": true,
+        "placeholder": "Type your message..."
+      }
     ],
-    "submitButton": { "label": "Send Message", "icon": "send" }
+    "submitButton": {
+      "label": "Send Message",
+      "icon": "send"
+    }
   },
-
   "displaySettings": {
     "showPhones": true,
     "showEmails": true,
@@ -131,7 +163,6 @@
     "showContactForm": true,
     "showBusinessHours": true
   },
-
   "ui": {
     "labels": {
       "detailsPanel": "Details",
@@ -231,12 +262,10 @@
       "addDataHint": "Add data to Firebase /availability/ path"
     }
   },
-
   "seo": {
     "metaDescription": "Explore modern apartments with 3D interactive tours by Hosea Real Estate. View unit availability, floor plans, and amenities.",
     "offlinePageTitle": "Offline - Yerer Apartment"
   },
-
   "messages": {
     "auth": {
       "invalidEmail": "Invalid email address.",

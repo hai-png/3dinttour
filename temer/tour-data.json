@@ -6,7 +6,7 @@
     "location": "Addis Ababa, Ethiopia",
     "buildingType": "Residential",
     "buildingSize": "B+G+15",
-    "lotSize": "1,200m²",
+    "lotSize": "1,200",
     "deliveryTime": "24 Months",
     "parking": "Underground Parking",
     "garage": "1 per unit",
@@ -20,14 +20,14 @@
     "lng": 38.78
   },
   "defaultCamera": [
-    0,
-    5,
-    25
+    148,
+    72,
+    118
   ],
   "defaultTarget": [
-    0,
-    5,
-    0
+    44,
+    29,
+    13
   ],
   "modelFile": "model/building.glb",
   "modelTransform": {
@@ -57,7 +57,7 @@
     "developerLogo": "project/temerlogo.png",
     "heroImage": "project/hero.png",
     "heroVideo": "project/hero-image-video/mainsowreel.mp4",
-    "projectFloorPlan": "project/floor-plans/floorplan.jpg",
+    "projectFloorPlan": "project/floor-plans/seken-Floorplan.jpg",
     "amenityImages": [
       "project/amenities/swimming-pool-amenity.webp"
     ],
@@ -165,7 +165,54 @@
       "text": "Backup Generator"
     }
   ],
-  "hotspots": [],
+  "hotspots": [
+    {
+      "id": "h1",
+      "label": "EV Charging Station",
+      "description": "Eco-friendly electric vehicle charging stations available for residents. Conveniently located with fast-charging capability for all EV models.",
+      "position": [
+        56.45,
+        0.57,
+        7.69
+      ],
+      "navTarget": [
+        56.45,
+        2.0,
+        12.0
+      ],
+      "color": "#10b981",
+      "icon": "🔌",
+      "type": "amenity",
+      "images": [],
+      "videos": [
+        "project/hotspots/ev_charging/ev_charging.mp4"
+      ]
+    },
+    {
+      "id": "h2",
+      "label": "Green Terrace",
+      "description": "Landscaped rooftop terrace with seating areas, walking paths, and city views. A peaceful retreat above the city.",
+      "position": [
+        46.55,
+        71.46,
+        23.55
+      ],
+      "navTarget": [
+        46.55,
+        71.46,
+        23.55
+      ],
+      "color": "#22c55e",
+      "icon": "🌱",
+      "type": "amenity",
+      "images": [
+        "project/hotspots/green_terrace/swimming-pool-amenity.webp"
+      ],
+      "videos": [
+        "project/hotspots/green_terrace/green_terrace.mp4"
+      ]
+    }
+  ],
   "unitTypes": {
     "1BR-01": {
       "label": "1 Bedroom - Type 01",
@@ -11249,6 +11296,24 @@
       "url": "project/gallery/mainsowreel.mp4",
       "type": "video",
       "label": "Project Overview",
+      "category": "gallery"
+    },
+    {
+      "url": "project/gallery/photo_6003679379009422639_y.webp",
+      "type": "image",
+      "label": "Architectural Render",
+      "category": "gallery"
+    },
+    {
+      "url": "project/gallery/scene-34.webp",
+      "type": "image",
+      "label": "Courtyard View",
+      "category": "gallery"
+    },
+    {
+      "url": "project/gallery/scene-36.webp",
+      "type": "image",
+      "label": "Evening View",
       "category": "gallery"
     }
   ]

@@ -23,25 +23,78 @@
   // UTILITIES
   // ============================================================================
 
+  const VALID_STATUSES = new Set(['available', 'reserved', 'sold', 'unavailable']);
+
   const Utils = {
     /** Generate unique ID */
     uid() {
-      return Date.now().toString(36) + Math.random().toString(36).substr(2, 9);
+      return Date.now().toString(36) + Math.random().toString(36).slice(2, 11);
     },
 
-    /** Deep clone object - optimized for performance */
-    clone(obj) {
-      // Handle null/undefined/primitives quickly
-      if (obj === null || obj === undefined) return obj;
-      if (typeof obj !== 'object') return obj;
-      
-      // Use structuredClone if available (faster than JSON method)
-      if (typeof structuredClone === 'function') {
-        return structuredClone(obj);
+    /** Brand-scoped localStorage key to prevent cross-brand collisions on same origin */
+    storageKey(baseKey) {
+      if (typeof global.FirebaseConfig !== 'undefined' && typeof global.FirebaseConfig.getStoragePrefix === 'function') {
+        return global.FirebaseConfig.getStoragePrefix() + baseKey;
       }
-      
-      // Fallback to JSON method for deep cloning
-      return JSON.parse(JSON.stringify(obj));
+      try {
+        const parts = (global.location?.pathname || '').split('/').filter(Boolean);
+        const last = parts[parts.length - 1];
+        const slug = (last && last.includes('.') ? parts[parts.length - 2] : last || 'default')
+          .toLowerCase()
+          .replace(/[^a-z0-9_-]/g, '') || 'default';
+        return `tour_${slug}_${baseKey}`;
+      } catch (_) {
+        return `tour_default_${baseKey}`;
+      }
+    },
+
+    /** Project Firebase User or plain auth objects into a clone-safe plain object */
+    serializeUser(user) {
+      if (!user || typeof user !== 'object') return null;
+      return {
+        uid: user.uid || user.id || '',
+        id: user.id || user.uid || '',
+        email: user.email || '',
+        name: user.name || user.displayName || '',
+        displayName: user.displayName || user.name || '',
+        role: user.role || 'viewer',
+        isDemo: Boolean(user.isDemo),
+        emailVerified: Boolean(user.emailVerified)
+      };
+    },
+
+    /** Clamp status string to an allowlisted CSS-safe lowercase token */
+    safeStatus(status) {
+      const normalized = Utils.denormalizeStatus(status);
+      return VALID_STATUSES.has(normalized) ? normalized : 'available';
+    },
+
+    /** Escape value for CSS attribute selector */
+    escapeSelector(value) {
+      const str = String(value == null ? '' : value);
+      if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+        return CSS.escape(str);
+      }
+      return str.replace(/["\\]/g, '\\$&');
+    },
+
+    /** Deep clone object safely (falls back gracefully on non-cloneable host/class objects) */
+    clone(obj) {
+      if (obj === null || obj === undefined || typeof obj !== 'object') return obj;
+
+      if (typeof structuredClone === 'function') {
+        try {
+          return structuredClone(obj);
+        } catch (_) {
+          // Fall through for non-cloneable objects containing methods (e.g. Firebase User)
+        }
+      }
+
+      try {
+        return JSON.parse(JSON.stringify(obj));
+      } catch (_) {
+        return Array.isArray(obj) ? obj.slice() : { ...obj };
+      }
     },
 
     /** Debounce function */
@@ -85,21 +138,30 @@
       return String(status).toLowerCase();
     },
 
-    /** No-op logger (removed for production) */
-    log() {},
+    /** Debug logger (enable via window.__DEBUG_AVAILABILITY__ = true) */
+    log(...args) {
+      if (global.__DEBUG_AVAILABILITY__) {
+        console.log('[Availability]', ...args);
+      }
+    },
 
-    /** No-op error logger (removed for production) */
-    error() {},
+    /** Error logger */
+    error(...args) {
+      console.error('[Availability]', ...args);
+    },
 
     /**
      * Sanitize HTML to prevent XSS attacks
-     * Escapes dangerous characters in user-provided strings
+     * Pure string escaping (fast and safe in both browser & Node environments)
      */
     escapeHtml(str) {
       if (str === null || str === undefined) return '';
-      const div = document.createElement('div');
-      div.appendChild(document.createTextNode(String(str)));
-      return div.innerHTML;
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#x27;');
     },
 
     /**
@@ -134,9 +196,9 @@
       this.state = {
         availability: {},      // Unit availability data
         tourUnits: [],         // Tour data units (external sync)
-        currentUser: null,     // Authenticated user
+        currentUser: null,     // Authenticated user (clone-safe plain projection)
         isConnected: false,    // Firebase connection status
-        isOnline: navigator.onLine, // Network status
+        isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
         isLoading: false,      // Loading state
         pendingChanges: {},    // Unsaved changes
         offlineQueue: [],      // Queued operations
@@ -194,9 +256,9 @@
      */
     set(key, value) {
       const prev = this.state[key];
-      this.state[key] = Utils.clone(value);
-      this._prevState = Utils.clone(this.state);
-      this._notify(key, value, prev);
+      const next = key === 'currentUser' ? Utils.serializeUser(value) : Utils.clone(value);
+      this.state[key] = next;
+      this._notify(key, next, prev);
     }
 
     /**
@@ -238,11 +300,25 @@
      */
     updateUnit(unitKey, data) {
       const prevUnit = this.state.availability[unitKey];
-      // Use shallow copy for better performance
       const next = { ...prevUnit, ...data };
-      this.state.availability[unitKey] = next;
+      this.state.availability = { ...this.state.availability, [unitKey]: next };
       this._notify('availability', this.state.availability, prevUnit);
       this._notify(`availability.${unitKey}`, next, prevUnit);
+    }
+
+    /**
+     * Batch update multiple units with a single availability notification
+     * @param {object} updates - Map of unitKey -> partial data
+     */
+    updateUnitsBatch(updates) {
+      if (!updates || typeof updates !== 'object') return;
+      const prev = this.state.availability;
+      const next = { ...prev };
+      for (const [key, data] of Object.entries(updates)) {
+        next[key] = { ...prev[key], ...data };
+      }
+      this.state.availability = next;
+      this._notify('availability', next, prev);
     }
 
     /**
@@ -255,13 +331,12 @@
         tourUnits: [],
         currentUser: null,
         isConnected: false,
-        isOnline: navigator.onLine,
+        isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
         isLoading: false,
         pendingChanges: {},
         offlineQueue: [],
         lastSyncTime: null
       };
-      this._prevState = prev;
       this._notify('state', this.state, prev);
     }
   }
@@ -294,15 +369,30 @@
     }
 
     /**
+     * Resolve Firebase availability DB path (supports optional per-brand namespacing)
+     * @private
+     */
+    _availabilityPath() {
+      if (typeof global.FirebaseConfig !== 'undefined' && typeof global.FirebaseConfig.getAvailabilityPath === 'function') {
+        return global.FirebaseConfig.getAvailabilityPath().replace(/^\/+/, '');
+      }
+      return 'availability';
+    }
+
+    /**
      * Initialize Firebase
      * @returns {Promise<boolean>} Success status
      */
     async init() {
       try {
         await this._loadSDK();
-        
-        // Initialize Firebase (compat mode for CDN)
-        firebase.initializeApp(this.config);
+
+        // Guard against duplicate default app initialization
+        if (firebase.apps && firebase.apps.length > 0) {
+          this.app = firebase.app();
+        } else {
+          this.app = firebase.initializeApp(this.config);
+        }
         this.db = firebase.database();
         this.auth = firebase.auth();
 
@@ -323,6 +413,10 @@
         return;
       }
 
+      const sdkVersion = (typeof global.FirebaseConfig !== 'undefined' && global.FirebaseConfig.sdkVersion)
+        ? global.FirebaseConfig.sdkVersion
+        : '9.22.0';
+
       const loadScript = (src) => new Promise((resolve, reject) => {
         const script = document.createElement('script');
         script.src = src;
@@ -332,9 +426,9 @@
         document.head.appendChild(script);
       });
 
-      await loadScript('https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js');
-      await loadScript('https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js');
-      await loadScript('https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js');
+      await loadScript(`https://www.gstatic.com/firebasejs/${sdkVersion}/firebase-app-compat.js`);
+      await loadScript(`https://www.gstatic.com/firebasejs/${sdkVersion}/firebase-database-compat.js`);
+      await loadScript(`https://www.gstatic.com/firebasejs/${sdkVersion}/firebase-auth-compat.js`);
     }
 
     /**
@@ -355,33 +449,42 @@
 
           if (connected && this.state.get('isOnline')) {
             this._emit('connected');
-            // Stop existing sync first to clean up stale listeners, then start fresh
             this.stopSync();
             this.startSync();
+            // Drain any writes queued while Firebase socket was disconnected
+            this.processQueue();
           } else {
             this._emit('disconnected');
-            // Clean up listeners so they can be re-established on reconnect
             this.stopSync();
           }
         });
       }
 
-      // Auth state
+      // Auth state (fetch role from /users/<uid>/role when signed in)
       if (this.auth) {
-        this.auth.onAuthStateChanged((user) => {
-          this.state.set('currentUser', user);
-          Utils.log('FirebaseAdapter', 'Auth:', user ? user.email : 'logged out');
-
+        this.auth.onAuthStateChanged(async (user) => {
           if (user) {
-            this._emit('auth:login', user);
-            // Already syncing via connection listener, but ensure sync is active
+            const safeUser = Utils.serializeUser(user);
+            if (this.db && safeUser.uid) {
+              try {
+                const roleSnap = await this.db.ref(`users/${safeUser.uid}/role`).once('value');
+                if (roleSnap.exists() && typeof roleSnap.val() === 'string') {
+                  safeUser.role = roleSnap.val();
+                }
+              } catch (_) {
+                // Keep default viewer role if user doc isn't readable yet
+              }
+            }
+            this.state.set('currentUser', safeUser);
+            Utils.log('FirebaseAdapter', 'Auth:', safeUser.email, 'role:', safeUser.role);
+            this._emit('auth:login', safeUser);
             if (!this._syncActive) {
               this.startSync();
             }
           } else {
+            this.state.set('currentUser', null);
+            Utils.log('FirebaseAdapter', 'Auth: logged out');
             this._emit('auth:logout');
-            // DON'T stop sync for non-admin users - they still need availability updates!
-            // Only stop if explicitly disconnected
           }
         });
       }
@@ -397,45 +500,31 @@
       }
 
       this._syncActive = true;
-      Utils.log('FirebaseAdapter', '📡 Starting realtime sync for ALL users...');
+      const dbPath = this._availabilityPath();
+      const ref = this.db.ref(dbPath);
+      const cacheKey = Utils.storageKey('availability_cache');
+      let isFirstSnapshot = true;
 
-      const ref = this.db.ref('availability');
-
-      // Initial load
-      ref.once('value')
-        .then((snapshot) => {
-          const data = snapshot.val() || {};
-          this.state.mergeAvailability(data);
-          this.state.set('lastSyncTime', Date.now());
-          // Persist to cache immediately
-          try {
-            if (data && Object.keys(data).length > 0) {
-              localStorage.setItem('availability_cache', JSON.stringify(data));
-            }
-          } catch (e) {
-            Utils.error('FirebaseAdapter', 'Failed to cache data:', e);
-          }
-          this._emit('sync:initial', data);
-          Utils.log('FirebaseAdapter', 'Initial sync:', Object.keys(data).length, 'units');
-        })
-        .catch((err) => {
-          Utils.error('FirebaseAdapter', 'Initial sync failed:', err);
-        });
-
-      // Continuous updates - THIS WORKS FOR ALL USERS (no auth required for read)
+      // Single continuous 'value' listener delivers the initial snapshot immediately
       ref.on('value', (snapshot) => {
         const data = snapshot.val() || {};
         this.state.mergeAvailability(data);
         this.state.set('lastSyncTime', Date.now());
-        // Persist to cache
         try {
           if (data && Object.keys(data).length > 0) {
-            localStorage.setItem('availability_cache', JSON.stringify(data));
+            localStorage.setItem(cacheKey, JSON.stringify(data));
           }
         } catch (e) {
           Utils.error('FirebaseAdapter', 'Failed to cache update:', e);
         }
-        this._emit('sync:update', data);
+        if (isFirstSnapshot) {
+          isFirstSnapshot = false;
+          this._emit('sync:initial', data);
+        } else {
+          this._emit('sync:update', data);
+        }
+      }, (err) => {
+        Utils.error('FirebaseAdapter', 'Sync listener error:', err);
       });
 
       ref.on('child_changed', (snapshot) => {
@@ -451,8 +540,8 @@
           data: snapshot.val()
         });
       });
-      
-      Utils.log('FirebaseAdapter', '✅ Realtime sync active - will receive updates from all devices');
+
+      Utils.log('FirebaseAdapter', 'Realtime sync active on', dbPath);
     }
 
     /**
@@ -460,10 +549,22 @@
      */
     stopSync() {
       if (!this.db) return;
-      
+
       Utils.log('FirebaseAdapter', 'Stopping sync');
-      this.db.ref('availability').off();
+      this.db.ref(this._availabilityPath()).off();
       this._syncActive = false;
+    }
+
+    /**
+     * Check if a Firebase error is an auth/permission denial (must NOT be queued)
+     * @private
+     */
+    _isPermissionError(err) {
+      const code = String(err?.code || '').toUpperCase();
+      const msg = String(err?.message || '').toUpperCase();
+      return code.includes('PERMISSION_DENIED') ||
+        code.includes('UNAUTHENTICATED') ||
+        msg.includes('PERMISSION_DENIED');
     }
 
     /**
@@ -475,22 +576,28 @@
     async update(unitKey, data) {
       const update = {
         ...data,
-        updatedAt: firebase.database.ServerValue?.TIMESTAMP || Date.now()
+        updatedAt: (typeof firebase !== 'undefined' && firebase.database?.ServerValue?.TIMESTAMP) || Date.now()
       };
 
-      // Try immediate update if online
-      if (this.state.get('isOnline') && this.state.get('isConnected')) {
+      const dbPath = `${this._availabilityPath()}/${unitKey}`;
+
+      // Try immediate update if online and connected
+      if (this.db && this.state.get('isOnline') && this.state.get('isConnected')) {
         try {
-          await this.db.ref(`availability/${unitKey}`).update(update);
+          await this.db.ref(dbPath).update(update);
           Utils.log('FirebaseAdapter', 'Updated:', unitKey);
           return { success: true, queued: false };
         } catch (err) {
+          if (this._isPermissionError(err)) {
+            Utils.error('FirebaseAdapter', 'Permission denied updating', unitKey, err);
+            return { success: false, queued: false, error: 'Permission denied. Please sign in with an authorized account.' };
+          }
           Utils.error('FirebaseAdapter', 'Update failed, queuing:', err);
           return this._queueUpdate(unitKey, update);
         }
       }
 
-      // Queue for offline
+      // Queue for offline sync only when genuinely offline/disconnected
       return this._queueUpdate(unitKey, update);
     }
 
@@ -521,18 +628,24 @@
      */
     async processQueue() {
       const queue = this.state.get('offlineQueue');
-      if (queue.length === 0 || !this.db) return;
+      if (!Array.isArray(queue) || queue.length === 0 || !this.db) return;
+      if (!this.state.get('isOnline') || !this.state.get('isConnected')) return;
 
       Utils.log('FirebaseAdapter', 'Processing queue:', queue.length, 'items');
 
+      const basePath = this._availabilityPath();
       const failed = [];
 
       for (const item of queue) {
         try {
-          await this.db.ref(`availability/${item.unitKey}`).update(item.data);
+          await this.db.ref(`${basePath}/${item.unitKey}`).update(item.data);
           this._emit('queue:synced', item);
           Utils.log('FirebaseAdapter', 'Synced:', item.unitKey);
         } catch (err) {
+          if (this._isPermissionError(err)) {
+            Utils.error('FirebaseAdapter', 'Dropping unauthorized queued update:', item.unitKey);
+            continue;
+          }
           failed.push(item);
           Utils.error('FirebaseAdapter', 'Sync failed:', item.unitKey, err);
         }
@@ -543,26 +656,28 @@
     }
 
     /**
-     * Save queue to localStorage
+     * Save queue to brand-scoped localStorage
      * @private
      */
     _saveQueue(queue) {
       try {
-        localStorage.setItem('availability_offline_queue', JSON.stringify(queue));
+        localStorage.setItem(Utils.storageKey('availability_offline_queue'), JSON.stringify(queue));
       } catch (err) {
         Utils.error('FirebaseAdapter', 'Failed to save queue:', err);
       }
     }
 
     /**
-     * Load queue from localStorage
+     * Load queue from brand-scoped localStorage
      */
     loadQueue() {
       try {
-        const saved = localStorage.getItem('availability_offline_queue');
+        const saved = localStorage.getItem(Utils.storageKey('availability_offline_queue'));
         if (saved) {
           const queue = JSON.parse(saved);
-          this.state.set('offlineQueue', queue);
+          if (Array.isArray(queue)) {
+            this.state.set('offlineQueue', queue);
+          }
         }
       } catch (err) {
         Utils.error('FirebaseAdapter', 'Failed to load queue:', err);
@@ -635,16 +750,15 @@
       // Refresh availability data from Firebase after reconnecting
       // This ensures we have the latest data from other devices/users
       if (this.db && this.state.get('isConnected')) {
-        Utils.log('FirebaseAdapter', '🔄 Refreshing availability data from Firebase...');
-        this.db.ref('availability').once('value')
+        Utils.log('FirebaseAdapter', 'Refreshing availability data from Firebase...');
+        this.db.ref(this._availabilityPath()).once('value')
           .then((snapshot) => {
             const data = snapshot.val() || {};
             if (data && Object.keys(data).length > 0) {
               this.state.mergeAvailability(data);
               this.state.set('lastSyncTime', Date.now());
-              // Update cache
               try {
-                localStorage.setItem('availability_cache', JSON.stringify(data));
+                localStorage.setItem(Utils.storageKey('availability_cache'), JSON.stringify(data));
               } catch (e) {
                 Utils.error('FirebaseAdapter', 'Failed to refresh cache:', e);
               }
@@ -720,9 +834,9 @@
     constructor(state) {
       this.state = state;
       this.config = {
-        tokenKey: 'auth_token',
-        userKey: 'auth_user',
-        expiryKey: 'auth_expiry'
+        get tokenKey() { return Utils.storageKey('auth_token'); },
+        get userKey() { return Utils.storageKey('auth_user'); },
+        get expiryKey() { return Utils.storageKey('auth_expiry'); }
       };
       this.listeners = [];
     }
@@ -764,46 +878,79 @@
     }
 
     /**
-     * Login with demo credentials
+     * Login with configured demo credentials (only when Firebase Auth is unavailable
+     * AND brand config explicitly defines demo users with non-empty passwords).
      * @param {string} email
      * @param {string} password
      * @returns {Promise<object>} Result
      */
     async login(email, password) {
-      Utils.log('AuthAdapter', 'Login attempt:', email);
+      const normalizedEmail = String(email || '').trim().toLowerCase();
+      const rawPassword = String(password || '');
 
-      // Demo users from brand config
-      const brandAuth = (typeof window !== 'undefined' && window.BRAND && window.BRAND.auth) || {};
-      const demoUsersRaw = brandAuth.demoUsers || {};
-      const demoUsers = {};
-      for (const [email, info] of Object.entries(demoUsersRaw)) {
-        demoUsers[email.toLowerCase()] = {
-          id: info.id || email,
-          email: email.toLowerCase(),
-          name: info.name || 'User',
-          role: info.role || 'user'
-        };
-      }
-
-      await new Promise(r => setTimeout(r, 300)); // Simulate network
-
-      const user = demoUsers[email.toLowerCase()];
-      if (!user) {
-        const emails = Object.keys(demoUsersRaw);
+      if (!normalizedEmail || !rawPassword) {
         return {
           success: false,
-          error: 'Invalid credentials.' + (emails.length ? ' Try: ' + emails.join(', ') : '')
+          error: 'Email and password are required.'
         };
       }
 
-      const token = 'mock_token_' + Date.now();
+      Utils.log('AuthAdapter', 'Demo login attempt:', normalizedEmail);
+
+      const brandAuth = (typeof global !== 'undefined' && global.BRAND && global.BRAND.auth) || {};
+      const demoUsersRaw = brandAuth.demoUsers || {};
+      const demoUsers = {};
+      for (const [keyEmail, info] of Object.entries(demoUsersRaw)) {
+        if (!info || typeof info !== 'object') continue;
+        // Require explicit password for demo accounts; never authenticate passwordless accounts
+        if (typeof info.password !== 'string' || info.password.length === 0) continue;
+        demoUsers[keyEmail.toLowerCase()] = {
+          id: info.id || keyEmail,
+          uid: info.id || keyEmail,
+          email: keyEmail.toLowerCase(),
+          name: info.name || 'User',
+          role: info.role || 'viewer',
+          isDemo: true,
+          _password: info.password
+        };
+      }
+
+      if (Object.keys(demoUsers).length === 0) {
+        return {
+          success: false,
+          error: 'Demo sign-in is disabled. Please connect to sign in with Firebase Auth.'
+        };
+      }
+
+      const candidate = demoUsers[normalizedEmail];
+      if (!candidate || candidate._password !== rawPassword) {
+        return {
+          success: false,
+          error: 'Invalid email or password.'
+        };
+      }
+
+      const user = Utils.serializeUser(candidate);
+      const token = 'demo_session_' + Utils.uid();
       const expiry = Date.now() + (24 * 60 * 60 * 1000); // 24 hours
 
       this._storeSession(user, token, expiry);
       this._emit('login', user);
 
-      Utils.log('AuthAdapter', 'Login successful');
+      Utils.log('AuthAdapter', 'Demo login successful');
       return { success: true, user };
+    }
+
+    /**
+     * Check whether the currently authenticated user holds one of the required roles.
+     * @param {string|string[]} roles
+     * @returns {boolean}
+     */
+    hasRole(roles) {
+      const user = this.state.get('currentUser');
+      if (!user || !user.role) return false;
+      const allowed = Array.isArray(roles) ? roles : [roles];
+      return allowed.map((r) => String(r).toLowerCase()).includes(String(user.role).toLowerCase());
     }
 
     /**
@@ -907,23 +1054,26 @@
 
       if (TD && TD.units && TD.units.length > 0 && Srch) {
         Utils.log('TourDataSync', 'TD and Srch available, triggering sync immediately');
-        // Clear any queued requests
         this.syncQueue = [];
-        // Sync immediately
         this.sync();
       } else {
-        Utils.log('TourDataSync', 'TD or Srch not ready yet, queueing sync');
-        Utils.log('TourDataSync', 'TD available:', !!(TD && TD.units), '| Units count:', TD?.units?.length || 0, '| Srch available:', !!Srch);
-        // Queue sync for when they become available
         this.syncQueue.push(true);
-        // Try again after a short delay
-        setTimeout(() => {
-          if (this.syncQueue.length > 0) {
-            Utils.log('TourDataSync', 'Retrying sync after delay, queue length:', this.syncQueue.length);
+        let attempts = 0;
+        const maxAttempts = 25;
+        const retry = () => {
+          if (this.syncQueue.length === 0) return;
+          const curTD = global.TD || (typeof window !== 'undefined' ? window.TD : null);
+          const curSrch = global.Srch || (typeof window !== 'undefined' ? window.Srch : null);
+          if (curTD && curTD.units && curTD.units.length > 0 && curSrch) {
             this.syncQueue = [];
             this.sync();
+          } else if (++attempts < maxAttempts) {
+            setTimeout(retry, 150);
+          } else {
+            this.syncQueue = [];
           }
-        }, 100);
+        };
+        setTimeout(retry, 100);
       }
     }
 
@@ -971,8 +1121,14 @@
             unchangedCount++;
           }
           unit.status = normalizedStatus;
+          if (typeof availData.notes === 'string') {
+            unit.notes = availData.notes;
+          }
           syncedCount++;
         } else {
+          if (typeof availData?.notes === 'string') {
+            unit.notes = availData.notes;
+          }
           // Ensure unit has a default status if not set
           if (!unit.status) {
             unit.status = 'Available';
@@ -1082,12 +1238,13 @@
      * @private
      */
     _setupEventListeners() {
-      const { authForm, authEmail } = this.elements;
+      const { authForm } = this.elements;
 
-      if (authForm) {
+      if (authForm && !authForm.dataset.amBound) {
+        authForm.dataset.amBound = '1';
+        authForm.removeAttribute('onsubmit');
         authForm.addEventListener('submit', (e) => {
-          e.preventDefault();
-          this.system.login(authEmail.value, authEmail.value);
+          this.system.handleLogin(e);
         });
       }
 
@@ -1133,12 +1290,22 @@
         this._updateConnectionStatus(connected);
       });
 
+      // Offline sync queue badge
+      state.subscribe('offlineQueue', (queue) => {
+        this._updateQueueCount(Array.isArray(queue) ? queue.length : 0);
+      });
+
       // Online status
       state.subscribe('isOnline', (online) => {
+        this._updateConnectionStatus(online && state.get('isConnected'));
         if (!online) {
           this.showToast('Offline - changes will sync when online', 'info');
         }
       });
+
+      // Set initial indicator states
+      this._updateConnectionStatus(state.get('isOnline') && state.get('isConnected'));
+      this._updateQueueCount((state.get('offlineQueue') || []).length);
     }
 
     /**
@@ -1186,55 +1353,77 @@
       if (!authSection) return;
 
       if (user) {
-        // Logged in - show user info and logout
+        const safeInitial = Utils.escapeHtml(user.email?.[0]?.toUpperCase() || '👤');
+        const safeEmail = Utils.escapeHtml(user.email || 'User');
         authSection.innerHTML = `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
             <div style="display:flex;align-items:center;gap:6px;flex:1;min-width:0">
-              <span class="ui-avatar" style="width:24px;height:24px;font-size:12px;flex-shrink:0">${user.email?.[0]?.toUpperCase() || '👤'}</span>
-              <span class="am-auth-email" style="flex:1;min-width:0">${user.email || 'User'}</span>
+              <span class="ui-avatar" style="width:24px;height:24px;font-size:12px;flex-shrink:0">${safeInitial}</span>
+              <span class="am-auth-email" style="flex:1;min-width:0">${safeEmail}</span>
             </div>
-            <button class="am-btn am-btn-secondary" onclick="AvailabilitySystem.handleLogout()" style="padding:4px 8px;font-size:9px;flex-shrink:0">🚪 Logout</button>
+            <button type="button" class="am-btn am-btn-secondary" id="am-inline-logout-btn" style="padding:4px 8px;font-size:9px;flex-shrink:0">🚪 Logout</button>
           </div>
         `;
+        authSection.querySelector('#am-inline-logout-btn')?.addEventListener('click', () => {
+          this.system.logout();
+        });
       } else {
-        // Not logged in - show login form
         authSection.innerHTML = `
-          <form id="am-login-form" onsubmit="AvailabilitySystem.handleLogin(event)" style="display:flex;flex-direction:column;gap:6px">
-            <input type="email" id="am-login-email" class="am-input" placeholder="Email" style="padding:6px 8px;font-size:10px" required>
-            <input type="password" id="am-login-password" class="am-input" placeholder="Password" style="padding:6px 8px;font-size:10px" required>
+          <form id="am-login-form" style="display:flex;flex-direction:column;gap:6px">
+            <input type="email" id="am-login-email" class="am-input" placeholder="Email" autocomplete="username" style="padding:6px 8px;font-size:10px" required>
+            <input type="password" id="am-login-password" class="am-input" placeholder="Password" autocomplete="current-password" style="padding:6px 8px;font-size:10px" required>
+            <div id="am-inline-auth-error" style="display:none;font-size:9px;color:var(--err)"></div>
             <div style="display:flex;gap:6px">
               <button type="submit" class="am-btn am-btn-primary" style="flex:1;padding:6px 10px;font-size:9.5px">🔐 Login</button>
-              <button type="button" class="am-btn am-btn-secondary" onclick="AvailabilitySystem.hideAdminPanel()" style="padding:6px 10px;font-size:9.5px">✕</button>
+              <button type="button" class="am-btn am-btn-secondary" id="am-inline-close-btn" style="padding:6px 10px;font-size:9.5px">✕</button>
             </div>
           </form>
-          <div style="font-size:8.5px;color:var(--t3);text-align:center;margin-top:4px" id="admin-panel-hint">
-          </div>
-          <script>
-            (function(){
-              const auth = (typeof window !== 'undefined' && window.BRAND && window.BRAND.auth) || {};
-              const emails = Object.keys(auth.demoUsers || {});
-              const el = document.getElementById('admin-panel-hint');
-              if (el) el.textContent = emails.length ? emails[0] : '';
-            })();
-          </script>
+          <div style="font-size:8.5px;color:var(--t3);text-align:center;margin-top:4px" id="admin-panel-hint"></div>
         `;
+        authSection.querySelector('#am-login-form')?.addEventListener('submit', (e) => {
+          this.system.handleLogin(e);
+        });
+        authSection.querySelector('#am-inline-close-btn')?.addEventListener('click', () => {
+          this.hideAdminPanel();
+        });
+        const hintEl = authSection.querySelector('#admin-panel-hint');
+        if (hintEl) {
+          const brandAuth = (typeof global !== 'undefined' && global.BRAND && global.BRAND.auth) || {};
+          const emails = Object.keys(brandAuth.demoUsers || {});
+          hintEl.textContent = emails.length ? `Admin: ${emails[0]}` : 'Sign in with your Firebase admin account';
+        }
       }
     }
 
     /**
-     * Update connection status indicator
+     * Update connection status indicators (header + admin panel)
      * @private
      */
     _updateConnectionStatus(connected) {
       const el = this.elements.connectionStatus;
-      if (!el) return;
+      if (el) {
+        el.className = `connection-status ${connected ? 'online' : 'offline'}`;
+        el.innerHTML = `<span class="cs-dot"></span><span class="cs-txt">${connected ? 'Online' : 'Offline'}</span>`;
+      }
+      const amStatus = document.getElementById('am-connection-status');
+      if (amStatus) {
+        amStatus.textContent = connected ? '🟢 Online (Firebase)' : (navigator.onLine ? '🟡 Connecting…' : '🔴 Offline');
+      }
+    }
 
-      if (connected) {
-        el.className = 'connection-status online';
-        el.innerHTML = '<span class="cs-dot"></span><span class="cs-txt">Online</span>';
+    /**
+     * Update queued offline sync counter badge
+     * @private
+     */
+    _updateQueueCount(count) {
+      const badge = document.getElementById('sync-queue-count');
+      if (!badge) return;
+      if (count > 0) {
+        badge.textContent = `${count} pending sync`;
+        badge.style.display = 'inline';
       } else {
-        el.className = 'connection-status offline';
-        el.innerHTML = '<span class="cs-dot"></span><span class="cs-txt">Offline</span>';
+        badge.textContent = '';
+        badge.style.display = 'none';
       }
     }
 
@@ -1252,14 +1441,20 @@
     }
 
     /**
-     * Render units list in admin panel
+     * Render units list in admin panel while preserving any unsaved pending edits
      */
     renderUnitsList() {
       const container = this.elements.unitsList;
       if (!container) return;
 
-      const availability = this.system.state.get('availability');
+      const availability = this.system.state.get('availability') || {};
+      const pending = this.system.state.get('pendingChanges') || {};
       const keys = Object.keys(availability).sort();
+
+      const countEl = document.getElementById('am-units-count');
+      if (countEl) {
+        countEl.textContent = `${keys.length} unit${keys.length === 1 ? '' : 's'}`;
+      }
 
       if (keys.length === 0) {
         container.innerHTML = `
@@ -1272,25 +1467,30 @@
         return;
       }
 
-      container.innerHTML = '';
-      keys.forEach(key => {
-        const unit = availability[key];
-        const row = this._createUnitRow(key, unit);
-        container.appendChild(row);
+      const frag = document.createDocumentFragment();
+      keys.forEach((key) => {
+        const unit = availability[key] || {};
+        const pendingEdit = pending[key];
+        const effectiveUnit = pendingEdit
+          ? { ...unit, status: pendingEdit.status ?? unit.status, notes: pendingEdit.notes ?? unit.notes }
+          : unit;
+        const row = this._createUnitRow(key, effectiveUnit, Boolean(pendingEdit));
+        frag.appendChild(row);
       });
+      container.replaceChildren(frag);
     }
 
     /**
      * Create unit row element
      * @private
      */
-    _createUnitRow(key, unit) {
+    _createUnitRow(key, unit, hasPending = false) {
       const row = document.createElement('div');
       row.className = 'am-unit-row';
       row.dataset.unit = key;
 
-      // Normalize status: ensure we store lowercase in Firebase/admin panel
-      const status = Utils.denormalizeStatus(unit.status);
+      // Clamp status to allowlisted CSS-safe token
+      const status = Utils.safeStatus(unit.status);
       const notes = unit.notes || '';
       const name = unit.name || unit.unitName || key;
       const type = unit.type || unit.unitType || '';
@@ -1299,7 +1499,6 @@
       const price = unit.priceFormatted || unit.price || '';
       const updatedBy = unit.updatedBy || 'Unknown';
 
-      // Sanitize all user-provided data to prevent XSS
       const safeName = Utils.escapeHtml(name);
       const safeType = Utils.escapeHtml(type);
       const safeArea = Utils.escapeHtml(area);
@@ -1307,21 +1506,22 @@
       const safePrice = Utils.escapeHtml(price);
       const safeNotes = Utils.escapeAttr(notes);
       const safeUpdatedBy = Utils.escapeHtml(updatedBy);
+      const safeStatusLabel = Utils.escapeHtml(this._getStatusLabel(status));
 
       row.innerHTML = `
         <div class="am-unit-header">
           <div class="am-unit-name">${safeName} ${safeType ? '(' + safeType + ')' : ''} ${safeArea ? '• ' + safeArea + 'm²' : ''} ${safeBedrooms ? '• ' + safeBedrooms + 'BR' : ''}</div>
-          <div class="am-unit-status am-status-${status}" data-status="${status}">${this._getStatusLabel(status)}</div>
+          <div class="am-unit-status am-status-${status}" data-status="${status}">${safeStatusLabel}</div>
         </div>
         <div class="am-unit-body">
-          ${safePrice ? `<div style="font-size:11px;color:var(--pri);font-weight:700;margin-bottom:8px">${safePrice}</div>` : ''}
+          ${safePrice ? `<div style="font-size:11px;color:var(--pri-text,var(--pri));font-weight:700;margin-bottom:8px">${safePrice}</div>` : ''}
           <div class="am-status-toggle">
             <label>Status</label>
             <div class="am-status-buttons">
-              <button class="am-status-btn ${status === 'available' ? 'active' : ''}" data-status="available">✅ Available</button>
-              <button class="am-status-btn ${status === 'reserved' ? 'active' : ''}" data-status="reserved">⏸️ Reserved</button>
-              <button class="am-status-btn ${status === 'sold' ? 'active' : ''}" data-status="sold">❌ Sold</button>
-              <button class="am-status-btn ${status === 'unavailable' ? 'active' : ''}" data-status="unavailable">🚫 Unavailable</button>
+              <button type="button" class="am-status-btn ${status === 'available' ? 'active' : ''}" data-status="available">✅ Available</button>
+              <button type="button" class="am-status-btn ${status === 'reserved' ? 'active' : ''}" data-status="reserved">⏸️ Reserved</button>
+              <button type="button" class="am-status-btn ${status === 'sold' ? 'active' : ''}" data-status="sold">❌ Sold</button>
+              <button type="button" class="am-status-btn ${status === 'unavailable' ? 'active' : ''}" data-status="unavailable">🚫 Unavailable</button>
             </div>
           </div>
           <div class="am-notes">
@@ -1330,9 +1530,9 @@
           </div>
           <div class="am-actions">
             <div class="am-sync-status"></div>
-            <span class="am-pending-badge" style="display:none;font-size:9px;color:var(--warn);font-weight:600;margin-left:auto">● Unsaved</span>
+            <span class="am-pending-badge" style="display:${hasPending ? 'inline' : 'none'};font-size:9px;color:var(--warn);font-weight:600;margin-left:auto">● Unsaved</span>
           </div>
-          ${unit.updatedAt ? `<div class="am-updated">Updated: ${Utils.formatDate(unit.updatedAt)} by ${safeUpdatedBy}</div>` : ''}
+          ${unit.updatedAt ? `<div class="am-updated">Updated: ${Utils.escapeHtml(Utils.formatDate(unit.updatedAt))} by ${safeUpdatedBy}</div>` : ''}
         </div>
       `;
 
@@ -1440,13 +1640,14 @@
      * Toggle admin panel
      */
     toggleAdminPanel() {
-      // Show warning if offline
-      if (!navigator.onLine) {
-        if (typeof showToast === 'function') {
-          showToast('⚠️ You are offline - changes will sync when connection is restored', 'warning', 4000);
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (typeof global.showToast === 'function') {
+          global.showToast('⚠️ You are offline - changes will sync when connection is restored', 'warning', 4000);
+        } else {
+          this.showToast('You are offline - changes will sync when connection is restored', 'info');
         }
       }
-      
+
       const panel = this.elements.adminPanel;
       if (panel) panel.classList.toggle('open');
     }
@@ -1457,11 +1658,16 @@
      */
     showAuthError(message) {
       const errorEl = this.elements.authError;
+      const inlineErrorEl = document.getElementById('am-inline-auth-error');
       const submitBtn = this.elements.authSubmit;
-      
+
       if (errorEl) {
         errorEl.textContent = message;
         errorEl.style.display = 'block';
+      }
+      if (inlineErrorEl) {
+        inlineErrorEl.textContent = message;
+        inlineErrorEl.style.display = 'block';
       }
       if (submitBtn) {
         submitBtn.disabled = false;
@@ -1476,12 +1682,14 @@
     setAuthLoading(loading) {
       const submitBtn = this.elements.authSubmit;
       const errorEl = this.elements.authError;
-      
+      const inlineErrorEl = document.getElementById('am-inline-auth-error');
+
       if (submitBtn) {
         submitBtn.disabled = loading;
         submitBtn.textContent = loading ? 'Signing in...' : 'Sign In';
       }
       if (errorEl) errorEl.style.display = 'none';
+      if (inlineErrorEl) inlineErrorEl.style.display = 'none';
     }
 
     /**
@@ -1514,14 +1722,16 @@
      * @param {object} data
      */
     updateUnitRow(key, data) {
-      const row = document.querySelector(`[data-unit="${key}"]`);
+      const row = document.querySelector(`[data-unit="${Utils.escapeSelector(key)}"]`);
       if (!row) return;
 
-      const status = Utils.denormalizeStatus(data.status);
+      const status = Utils.safeStatus(data.status);
       const statusBadge = row.querySelector('.am-unit-status');
       const statusBtns = row.querySelectorAll('.am-status-btn');
       const notesInput = row.querySelector('[data-action="notes"]');
       const updatedDiv = row.querySelector('.am-updated');
+      const pendingBadge = row.querySelector('.am-pending-badge');
+      if (pendingBadge) pendingBadge.style.display = 'none';
 
       if (statusBadge) {
         statusBadge.className = `am-unit-status am-status-${status}`;
@@ -1602,7 +1812,8 @@
      */
     _loadCachedData() {
       try {
-        const cached = localStorage.getItem('availability_cache');
+        const key = Utils.storageKey('availability_cache');
+        const cached = localStorage.getItem(key);
         if (cached) {
           const data = JSON.parse(cached);
           if (data && Object.keys(data).length > 0) {
@@ -1616,15 +1827,14 @@
     }
 
     /**
-     * Save availability data to localStorage cache
-     * Called whenever data changes to keep offline cache fresh
+     * Save availability data to brand-scoped localStorage cache
      * @private
      */
     _saveCachedData() {
       try {
         const data = this.state.get('availability');
         if (data && Object.keys(data).length > 0) {
-          localStorage.setItem('availability_cache', JSON.stringify(data));
+          localStorage.setItem(Utils.storageKey('availability_cache'), JSON.stringify(data));
         }
       } catch (e) {
         Utils.log('AvailabilitySystem', 'Failed to save cache:', e.message);
@@ -1658,47 +1868,33 @@
     }
 
     /**
-     * Setup global event handlers
+     * Setup global event handlers without clobbering the AvailabilitySystem instance
      * @private
      */
     _setupGlobalHandlers() {
-      // Expose methods to window for HTML onclick handlers
-      const self = this;
+      // Preserve full AvailabilitySystem facade on window/global
+      global.AvailabilitySystemCore = this;
+      global.AvailabilitySystem = this;
+      global.AvailabilityManager = this;
 
-      // Keep reference to full system object for programmatic access
-      window.AvailabilitySystemCore = this;
-
-      window.AvailabilitySystem = {
-        // Auth
-        showLoginModal: () => self.ui.showLoginModal(),
-        hideLoginModal: () => self.ui.hideLoginModal(),
-        handleLogin: async (e) => {
-          e.preventDefault();
-          const email = document.getElementById('auth-email')?.value.trim();
-          const password = document.getElementById('auth-password')?.value;
-          await self.login(email, password);
-        },
-        handleLogout: () => self.logout(),
-
-        // Admin panel
-        showAdminPanel: () => self.ui.showAdminPanel(),
-        hideAdminPanel: () => self.ui.hideAdminPanel(),
-        toggleAdminPanel: () => self.ui.toggleAdminPanel(),
-        saveAllChanges: () => self.saveAllChanges(),
-
-        // Tour data sync
-        markTdReady: () => self.tourSync.markReady(),
-
-        // State subscription (for boot process)
-        subscribe: (key, callback) => self.subscribe(key, callback),
-
-        // State access
-        state: self.state
-      };
-
-      // Also expose as AvailabilityManager for backwards compatibility
-      global.AvailabilityManager = window.AvailabilitySystem;
+      // Refresh admin hint when brand config arrives asynchronously
+      if (typeof global.addEventListener === 'function' && !this._brandListenerBound) {
+        this._brandListenerBound = true;
+        global.addEventListener('brand-ready', () => {
+          this.ui._renderAuthSection(this.state.get('currentUser'));
+        });
+      }
     }
+
+    /**
+     * Modal & admin panel helpers directly on the facade
+     */
+    showLoginModal() { this.ui.showLoginModal(); }
+    hideLoginModal() { this.ui.hideLoginModal(); }
+    showAdminPanel() { this.ui.showAdminPanel(); }
+    hideAdminPanel() { this.ui.hideAdminPanel(); }
+    toggleAdminPanel() { this.ui.toggleAdminPanel(); }
+    processOfflineQueue() { return this.firebase.processQueue(); }
 
     /**
      * Login user
@@ -1747,13 +1943,25 @@
     }
 
     /**
-     * Handle login form submission (for HTML form)
+     * Handle login form submission for BOTH modal (#auth-form) and inline (#am-login-form)
      * @param {Event} event
      */
     async handleLogin(event) {
       if (event) event.preventDefault();
-      const email = document.getElementById('auth-email')?.value.trim();
-      const password = document.getElementById('auth-password')?.value;
+      const form = event?.target?.closest ? event.target.closest('form') : null;
+      const emailInput = form?.querySelector('input[type="email"]')
+        || document.getElementById('auth-email')
+        || document.getElementById('am-login-email');
+      const passwordInput = form?.querySelector('input[type="password"]')
+        || document.getElementById('auth-password')
+        || document.getElementById('am-login-password');
+
+      const email = (emailInput?.value || '').trim();
+      const password = passwordInput?.value || '';
+      if (!email || !password) {
+        this.ui.showAuthError('Please enter both email and password.');
+        return;
+      }
       await this.login(email, password);
     }
 
@@ -1772,10 +1980,16 @@
     }
 
     /**
-     * Save all pending changes
+     * Save all pending changes (batched state update, requires authentication)
      */
     async saveAllChanges() {
-      const pending = this.state.get('pendingChanges');
+      if (!this.isAuthenticated()) {
+        this.ui.showToast('Please sign in to save availability changes.', 'error');
+        this.ui.showLoginModal();
+        return;
+      }
+
+      const pending = this.state.get('pendingChanges') || {};
       const keys = Object.keys(pending);
 
       if (keys.length === 0) {
@@ -1785,45 +1999,58 @@
 
       Utils.log('AvailabilitySystem', 'Saving', keys.length, 'changes');
 
-      // Update local state FIRST with normalized status (capitalized for TD.units)
-      // This ensures offline mode still shows correct status immediately
-      keys.forEach(key => {
-        const normalizedData = {
-          ...pending[key],
-          status: Utils.normalizeStatus(pending[key].status)
-        };
-        this.state.updateUnit(key, normalizedData);
-      });
+      const actorEmail = this.state.get('currentUser')?.email || 'unknown';
 
-      // Send to Firebase with lowercase status (for storage)
-      const promises = keys.map(key => {
-        const firebaseData = {
-          ...pending[key],
-          status: Utils.denormalizeStatus(pending[key].status)
-        };
-        return this.firebase.update(key, firebaseData);
-      });
+      // Send to Firebase with lowercase status first so permission denials don't corrupt local state
+      const results = await Promise.all(
+        keys.map(async (key) => {
+          const firebaseData = {
+            ...pending[key],
+            status: Utils.safeStatus(pending[key].status),
+            updatedBy: actorEmail
+          };
+          const res = await this.firebase.update(key, firebaseData);
+          return { key, res };
+        })
+      );
 
-      const results = await Promise.all(promises);
-      const successCount = results.filter(r => r.success).length;
-      const queuedCount = results.filter(r => r.queued).length;
+      const appliedBatch = {};
+      const remainingPending = {};
+      let successCount = 0;
+      let queuedCount = 0;
+      let failedCount = 0;
 
-      // Clear pending changes
-      this.state.set('pendingChanges', {});
+      for (const { key, res } of results) {
+        if (res.success || res.queued) {
+          appliedBatch[key] = {
+            ...pending[key],
+            status: Utils.normalizeStatus(pending[key].status),
+            updatedAt: Date.now(),
+            updatedBy: actorEmail
+          };
+          if (res.success) successCount++;
+          else queuedCount++;
+        } else {
+          remainingPending[key] = pending[key];
+          failedCount++;
+        }
+      }
 
-      // Update UI (denormalize back to lowercase for admin panel)
-      keys.forEach(key => {
-        this.ui.updateUnitRow(key, pending[key]);
-      });
+      this.state.set('pendingChanges', remainingPending);
+      if (Object.keys(appliedBatch).length > 0) {
+        this.state.updateUnitsBatch(appliedBatch);
+      }
 
-      // Sync with tour data (will use capitalized status from state)
       this.tourSync.sync();
 
       if (successCount > 0) {
         this.ui.showToast(`Saved ${successCount} unit${successCount > 1 ? 's' : ''}`, 'success');
       }
       if (queuedCount > 0) {
-        this.ui.showToast(`${queuedCount} changes queued for sync`, 'info');
+        this.ui.showToast(`${queuedCount} change${queuedCount > 1 ? 's' : ''} queued for sync`, 'info');
+      }
+      if (failedCount > 0) {
+        this.ui.showToast(`${failedCount} update${failedCount > 1 ? 's' : ''} failed (check permissions)`, 'error');
       }
     }
 
@@ -1834,20 +2061,26 @@
      * @param {string} notes
      */
     async updateUnit(unitKey, status, notes = '') {
-      // Prepare data for Firebase (lowercase status)
+      if (!this.isAuthenticated()) {
+        this.ui.showToast('Please sign in to update availability.', 'error');
+        return { success: false, error: 'Not authenticated' };
+      }
+
+      const actorEmail = this.state.get('currentUser')?.email || 'unknown';
+      const now = Date.now();
+
       const firebaseData = {
-        status: Utils.denormalizeStatus(status),
-        notes,
-        updatedAt: Date.now(),
-        updatedBy: this.state.get('currentUser')?.email || 'unknown'
+        status: Utils.safeStatus(status),
+        notes: String(notes || ''),
+        updatedAt: now,
+        updatedBy: actorEmail
       };
 
-      // Prepare data for local state (capitalized status)
       const stateData = {
         status: Utils.normalizeStatus(status),
-        notes,
-        updatedAt: Date.now(),
-        updatedBy: this.state.get('currentUser')?.email || 'unknown'
+        notes: String(notes || ''),
+        updatedAt: now,
+        updatedBy: actorEmail
       };
 
       const result = await this.firebase.update(unitKey, firebaseData);
@@ -1859,10 +2092,11 @@
         this.state.updateUnit(unitKey, stateData);
         this.ui.showToast('Offline - will sync when online', 'info');
       } else {
-        this.ui.showToast('Update failed', 'error');
+        this.ui.showToast(result.error || 'Update failed', 'error');
       }
 
       this.tourSync.sync();
+      return result;
     }
 
     /**
@@ -1980,10 +2214,10 @@
   // For legacy code that directly accesses FirebaseService, AuthManager, etc.
   // ============================================================================
 
-  // Legacy methods on AvailabilityManager (attach early for boot code)
+  // Legacy methods on AvailabilityManager (brand-scoped localStorage)
   system.saveCache = function() {
     try {
-      localStorage.setItem('availability_cache', JSON.stringify(this.state.get('availability')));
+      localStorage.setItem(Utils.storageKey('availability_cache'), JSON.stringify(this.state.get('availability')));
     } catch (e) {
       Utils.error('AvailabilitySystem', 'Failed to save cache:', e);
     }
@@ -1991,7 +2225,7 @@
 
   system.loadCachedData = function() {
     try {
-      const cached = localStorage.getItem('availability_cache');
+      const cached = localStorage.getItem(Utils.storageKey('availability_cache'));
       if (cached) this.state.mergeAvailability(JSON.parse(cached));
     } catch (e) {
       Utils.error('AvailabilitySystem', 'Failed to load cached data:', e);
@@ -2005,13 +2239,13 @@
 
   system.loadAvailabilityData = function() {
     if (system.firebase.db) {
-      system.firebase.db.ref('availability').once('value')
+      system.firebase.db.ref(system.firebase._availabilityPath()).once('value')
         .then((snapshot) => {
           const data = snapshot.val() || {};
           system.state.mergeAvailability(data);
           system.saveCache();
         })
-        .catch((error) => {});
+        .catch((err) => Utils.error('AvailabilitySystem', 'loadAvailabilityData failed:', err));
     }
   };
 
@@ -2020,15 +2254,11 @@
   };
 
   system.setupAuthListeners = function() {
-    system.auth.onChange((user) => {
-      const state = !!user ? 'authenticated' : 'unauthenticated';
-      // Notify any legacy listeners
-    });
+    system.auth.onChange(() => {});
   };
 
   // FirebaseService backwards compatibility
   global.FirebaseService = {
-    // Direct database access for legacy code
     get db() { return system.firebase.db; },
     get auth() { return system.firebase.auth; },
     get config() { return system.firebase.config; },
@@ -2036,23 +2266,23 @@
     get isOnline() { return system.state.get('isOnline'); },
     get availabilityCache() { return system.state.get('availability'); },
 
-    // Methods
     init: () => system.init(),
     signIn: (email, password) => system.firebase.signIn(email, password),
     signOut: () => system.firebase.signOut(),
     isAuthenticated: () => system.firebase.isAuthenticated(),
     getCurrentUser: () => system.firebase.getCurrentUser(),
     updateAvailability: (unitKey, data) => system.firebase.update(unitKey, data),
+    processOfflineQueue: () => system.firebase.processQueue(),
+    processQueue: () => system.firebase.processQueue(),
     getAvailabilityCache: () => system.getAvailability(),
     getQueueStatus: () => system.getQueueStatus(),
     onEvent: (cb) => system.firebase.onEvent(cb),
 
-    // Legacy cache methods
     saveCache: () => system.saveCache(),
     loadCache: () => system.loadCachedData()
   };
 
-  // AuthManager backwards compatibility
+  // AuthManager backwards compatibility (NO fail-open role bypass)
   global.AuthManager = {
     get session() {
       const user = system.state.get('currentUser');
@@ -2066,10 +2296,10 @@
     init: () => system.auth.init(),
     login: (email, password) => system.auth.login(email, password),
     logout: () => system.auth.logout(),
-    hasRole: (roles) => system.auth.hasRole?.(roles) || true,
+    hasRole: (roles) => system.auth.hasRole(roles),
     getCurrentUser: () => system.getCurrentUser(),
-    getToken: () => system.auth.getToken?.(),
-    getAuthHeaders: () => system.auth.getAuthHeaders?.(),
+    getToken: () => system.auth.getToken?.() || null,
+    getAuthHeaders: () => system.auth.getAuthHeaders?.() || {},
     isOnline: () => system.state.get('isOnline'),
     onAuthChange: (cb) => system.auth.onChange(cb)
   };
@@ -2097,8 +2327,9 @@
       set: function(val) { this.tourSync.syncQueue = val; }
     },
     config: {
-      get value() {
-        const brandAuth = (typeof window !== 'undefined' && window.BRAND && window.BRAND.auth) || {};
+      enumerable: true,
+      get: function() {
+        const brandAuth = (typeof global !== 'undefined' && global.BRAND && global.BRAND.auth) || {};
         return {
           adminEmails: brandAuth.adminEmails || [],
           statusColors: {
@@ -2118,8 +2349,14 @@
     }
   });
 
-  // Method aliases for backwards compatibility
-  system.hideLoginModal = system.ui.hideLoginModal.bind(system.ui);
-  system.hideAdminPanel = system.ui.hideAdminPanel.bind(system.ui);
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      AvailabilitySystem: system,
+      AvailabilitySystemClass: AvailabilitySystem,
+      AuthManager: global.AuthManager,
+      FirebaseService: global.FirebaseService,
+      ...global.AvailabilitySystemClasses
+    };
+  }
 
-})(typeof window !== 'undefined' ? window : this);
+})(typeof window !== 'undefined' ? window : globalThis);
