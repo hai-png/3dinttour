@@ -3,18 +3,20 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Interactive 3D virtual property tours by leading Ethiopian real estate developers.">
 <title>3D Property Tours</title>
-<link rel="icon" type="image/png" href="favicon.ico">
+<link rel="icon" type="image/x-icon" href="favicon.ico">
 <style>
   :root {
     --bg: #0a1628;
     --card: #132238;
     --card-hover: #1a2d45;
-    --text: #e8e8e8;
-    --text-muted: #7a8594;
-    --border: rgba(255,255,255,.08);
+    --text: #e8edf5;
+    --text-muted: #9aa7b8;
+    --border: rgba(255,255,255,.09);
     --radius: 14px;
-    --shadow: 0 8px 28px rgba(0,0,0,.3);
+    --shadow: 0 8px 28px rgba(0,0,0,.32);
+    --default-accent: #3b82f6;
   }
 
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -31,15 +33,15 @@
 
   .header {
     text-align: center;
-    padding: 60px 20px 40px;
-    max-width: 600px;
+    padding: 56px 20px 36px;
+    max-width: 640px;
   }
 
   .header h1 {
-    font-size: clamp(1.8rem, 4vw, 2.4rem);
+    font-size: clamp(1.8rem, 4vw, 2.5rem);
     font-weight: 700;
     letter-spacing: -0.02em;
-    margin-bottom: 8px;
+    margin-bottom: 10px;
   }
 
   .header p {
@@ -48,53 +50,77 @@
     line-height: 1.5;
   }
 
+  main {
+    width: 100%;
+    flex: 1;
+    display: flex;
+    justify-content: center;
+  }
+
   .brands {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
     gap: 20px;
     padding: 0 24px 60px;
-    max-width: 900px;
+    max-width: 1080px;
     width: 100%;
+    align-content: start;
   }
 
   .brand-card {
+    --accent: var(--default-accent);
+    position: relative;
+    overflow: hidden;
     background: var(--card);
     border: 1px solid var(--border);
+    border-top: 3px solid var(--accent);
     border-radius: var(--radius);
-    padding: 28px;
+    padding: 26px;
     text-decoration: none;
     color: inherit;
-    transition: all 0.25s ease;
+    transition: transform 0.22s ease, background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
     box-shadow: var(--shadow);
   }
 
   .brand-card:hover {
     background: var(--card-hover);
+    border-color: var(--accent);
     transform: translateY(-3px);
-    box-shadow: 0 12px 36px rgba(0,0,0,.4);
+    box-shadow: 0 14px 36px rgba(0,0,0,.45);
+  }
+
+  .brand-card:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
   }
 
   .brand-logo {
     width: 100%;
-    max-height: 80px;
+    height: 76px;
     object-fit: contain;
     border-radius: 8px;
-    background: rgba(255,255,255,.05);
-    padding: 8px;
+    background: rgba(255,255,255,.06);
+    padding: 10px;
   }
 
   .brand-name {
-    font-size: 1.25rem;
+    font-size: 1.2rem;
     font-weight: 700;
   }
 
   .brand-tagline {
     font-size: 0.9rem;
     color: var(--text-muted);
-    line-height: 1.4;
+    line-height: 1.45;
+  }
+
+  .brand-meta {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    opacity: 0.9;
   }
 
   .brand-projects {
@@ -102,15 +128,27 @@
     flex-wrap: wrap;
     gap: 6px;
     margin-top: auto;
+    padding-top: 4px;
   }
 
   .brand-project-tag {
-    font-size: 0.75rem;
+    font-size: 0.74rem;
     padding: 3px 10px;
     border-radius: 20px;
     background: rgba(255,255,255,.08);
-    color: var(--text-muted);
+    color: var(--text);
+    opacity: 0.85;
     font-weight: 500;
+  }
+
+  .brand-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--accent);
+    margin-top: 4px;
   }
 
   .footer {
@@ -123,6 +161,7 @@
   }
 
   .empty {
+    grid-column: 1 / -1;
     text-align: center;
     padding: 80px 20px;
     color: var(--text-muted);
@@ -134,60 +173,159 @@
 </head>
 <body>
 
-<div class="header">
-  <h1>3D Property Tours</h1>
-  <p>Interactive virtual tours by leading real estate developers</p>
-</div>
+<header class="header">
+  <h1 id="portal-title">3D Property Tours</h1>
+  <p id="portal-subtitle">Interactive virtual tours by leading real estate developers</p>
+</header>
 
-<div class="brands" id="brands"></div>
+<main>
+  <div class="brands" id="brands" aria-live="polite">
+    <div class="empty"><p>Loading property tours…</p></div>
+  </div>
+</main>
 
-<div class="footer">
+<footer class="footer">
   Powered by 3D Interactive Tour Platform
-</div>
+</footer>
 
 <script>
-  fetch('brands.json')
-    .then(r => {
-      if (!r.ok) throw new Error('brands.json not found');
-      return r.json();
-    })
-    .then(data => {
-      document.title = data.title || '3D Property Tours';
-      document.querySelector('.header h1').textContent = data.title;
-      document.querySelector('.header p').textContent = data.subtitle || '';
+  (function() {
+    'use strict';
 
-      const container = document.getElementById('brands');
+    const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 
-      if (!data.brands || data.brands.length === 0) {
-        container.innerHTML = `
-          <div class="empty" style="grid-column:1/-1">
-            <h2>No brands configured</h2>
-            <p>Add brands to <code>brands.json</code> to get started.</p>
-          </div>`;
-        return;
+    function safeUrl(value) {
+      if (typeof value !== 'string') return '#';
+      const trimmed = value.trim();
+      if (!trimmed) return '#';
+      // Allow safe relative paths without protocol tricks
+      if (/^\.\/[^\s<>]*$/.test(trimmed) || /^[a-zA-Z0-9_-][a-zA-Z0-9_./-]*$/.test(trimmed)) {
+        return trimmed;
+      }
+      try {
+        const parsed = new URL(trimmed, window.location.origin);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          return parsed.href;
+        }
+      } catch (_) {
+        // reject malformed URLs
+      }
+      return '#';
+    }
+
+    function safeColor(value, fallback) {
+      return typeof value === 'string' && HEX_COLOR_RE.test(value.trim())
+        ? value.trim()
+        : fallback;
+    }
+
+    function renderMessage(container, heading, message) {
+      container.replaceChildren();
+      const box = document.createElement('div');
+      box.className = 'empty';
+
+      const h2 = document.createElement('h2');
+      h2.textContent = heading;
+
+      const p = document.createElement('p');
+      p.textContent = message;
+
+      box.append(h2, p);
+      container.appendChild(box);
+    }
+
+    function createBrandCard(brand) {
+      const card = document.createElement('a');
+      card.className = 'brand-card';
+      card.href = safeUrl(brand.path);
+      const accent = safeColor(brand.accentColor || brand.primaryColor, '#3b82f6');
+      card.style.setProperty('--accent', accent);
+
+      if (brand.logo) {
+        const img = document.createElement('img');
+        img.className = 'brand-logo';
+        img.src = safeUrl(brand.logo);
+        img.alt = `${brand.name || 'Developer'} logo`;
+        img.loading = 'lazy';
+        img.addEventListener('error', () => { img.style.display = 'none'; });
+        card.appendChild(img);
       }
 
-      container.innerHTML = data.brands.map(brand => `
-        <a href="${brand.path}" class="brand-card">
-          <img class="brand-logo" src="${brand.logo}" alt="${brand.name}"
-               onerror="this.style.display='none'">
-          <div class="brand-name">${brand.name}</div>
-          <div class="brand-tagline">${brand.tagline || ''}</div>
-          ${brand.projects && brand.projects.length > 0 ? `
-          <div class="brand-projects">
-            ${brand.projects.map(p => `<span class="brand-project-tag">${p}</span>`).join('')}
-          </div>` : ''}
-        </a>
-      `).join('');
-    })
-    .catch(err => {
-      console.error('Failed to load brands:', err);
-      document.getElementById('brands').innerHTML = `
-        <div class="empty" style="grid-column:1/-1">
-          <h2>Unable to load brands</h2>
-          <p>${err.message}</p>
-        </div>`;
-    });
+      const name = document.createElement('div');
+      name.className = 'brand-name';
+      name.textContent = brand.name || 'Unnamed Brand';
+      card.appendChild(name);
+
+      if (brand.tagline) {
+        const tagline = document.createElement('div');
+        tagline.className = 'brand-tagline';
+        tagline.textContent = brand.tagline;
+        card.appendChild(tagline);
+      }
+
+      if (brand.contact && brand.contact.phone) {
+        const meta = document.createElement('div');
+        meta.className = 'brand-meta';
+        meta.textContent = brand.contact.phone;
+        card.appendChild(meta);
+      }
+
+      if (Array.isArray(brand.projects) && brand.projects.length > 0) {
+        const projects = document.createElement('div');
+        projects.className = 'brand-projects';
+        for (const project of brand.projects) {
+          const tag = document.createElement('span');
+          tag.className = 'brand-project-tag';
+          tag.textContent = String(project);
+          projects.appendChild(tag);
+        }
+        card.appendChild(projects);
+      }
+
+      const cta = document.createElement('div');
+      cta.className = 'brand-cta';
+      cta.textContent = 'Explore 3D Tour →';
+      card.appendChild(cta);
+
+      return card;
+    }
+
+    const container = document.getElementById('brands');
+
+    fetch('brands.json', { cache: 'no-cache' })
+      .then(r => {
+        if (!r.ok) throw new Error(`HTTP ${r.status} while loading brands.json`);
+        return r.json();
+      })
+      .then(data => {
+        const title = (data && data.title) ? String(data.title) : '3D Property Tours';
+        document.title = title;
+        document.getElementById('portal-title').textContent = title;
+        document.getElementById('portal-subtitle').textContent =
+          (data && data.subtitle) ? String(data.subtitle) : '';
+
+        if (!data || !Array.isArray(data.brands) || data.brands.length === 0) {
+          renderMessage(container, 'No brands configured', 'Add brands to brands.json to get started.');
+          return;
+        }
+
+        const fragment = document.createDocumentFragment();
+        for (const brand of data.brands) {
+          if (brand && typeof brand === 'object') {
+            fragment.appendChild(createBrandCard(brand));
+          }
+        }
+        container.replaceChildren(fragment);
+      })
+      .catch(err => {
+        console.error('Failed to load brands:', err);
+        renderMessage(
+          container,
+          'Unable to load brands',
+          err && err.message ? err.message : 'Please check your connection and reload.'
+        );
+      });
+  })();
 </script>
 </body>
 </html>

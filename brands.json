@@ -9,7 +9,13 @@
       "path": "./hosea/",
       "logo": "./hosea/project/Hosea-LOGO-12.png",
       "primaryColor": "#1a5276",
-      "projects": ["Yerer Apartment"]
+      "accentColor": "#2980b9",
+      "projects": ["Yerer Apartment"],
+      "website": "https://hosearealestate.com",
+      "contact": {
+        "phone": "+251 902 222 225",
+        "address": "Bole Medhanialem to Atlas Road, in front of Ethiotelecom, Addis Ababa"
+      }
     },
     {
       "id": "demahope",
@@ -17,22 +23,24 @@
       "tagline": "Elevate Your Lifestyle — The Reliable Leaders of Ethiopian Real Estate",
       "path": "./demahope/",
       "logo": "./demahope/project/demahope-logo.png",
-      "primaryColor": "#1a472a",
+      "primaryColor": "#2D4CF5",
+      "accentColor": "#4158F0",
       "projects": ["Dema Hope Prime", "Bole Downtown", "Bole Adey Abeba", "Shola Mountain View", "Bole Central", "Bole Skyline"],
       "website": "https://demahoperealestate.com/",
       "contact": {
         "phone": "+251 951 515 174",
-        "address": "4th Floor, Dema Hope Prime, Signal Area, Addis Ababa"
+        "address": "4th Floor, Dema Hope Prime, Signal, Addis Ababa"
       }
     },
     {
       "id": "metropolitan",
       "name": "Metropolitan Real Estate PLC",
-      "tagline": "Crafted to Perfection — Where Attention to Detail Meets Exceptional Living",
+      "tagline": "Discover Luxury, Quality and Safety",
       "path": "./metropolitan/",
       "logo": "./metropolitan/project/metropolitan-logo.png",
-      "primaryColor": "#2c3e50",
-      "projects": ["Metropolitan Residence", "Metropolitan Tower", "Central Tower", "WestView", "Bole Midtown (Sold Out)", "Sarbet Gabriel (Sold Out)"],
+      "primaryColor": "#0B1B35",
+      "accentColor": "#3b82f6",
+      "projects": ["Central Tower", "Metropolitan Residence", "Metropolitan Tower", "WestView", "Bole Midtown (Sold Out)", "Sarbet Gabriel (Sold Out)"],
       "website": "https://metropolitanaddis.com/",
       "contact": {
         "phone": "+251 973 40 40 40",
@@ -45,12 +53,13 @@
       "tagline": "We Build Community! — Pioneering Ethiopian Real Estate Since 2005",
       "path": "./gift/",
       "logo": "./gift/project/gift-logo.png",
-      "primaryColor": "#c0392b",
+      "primaryColor": "#2E7D32",
+      "accentColor": "#4CAF50",
       "projects": ["La Gare", "Ayat Feres Bet", "Bole Atlas", "Teklehaimanot Site"],
       "website": "https://giftrealestate.com.et/",
       "contact": {
         "phone": "+251 930 076 726",
-        "address": "Africa Avenue, Near Getu Commercial, 5th & 6th Floor, Addis Ababa"
+        "address": "Africa Avenue, Near To Getu Commercial, 5th & 6th Floor, Addis Ababa"
       }
     },
     {
@@ -59,12 +68,13 @@
       "tagline": "Pioneer Real Estate Developer in Addis Ababa",
       "path": "./ayat/",
       "logo": "./ayat/project/ayat-logo.png",
-      "primaryColor": "#8e44ad",
-      "projects": ["Ayat CMC", "Ayat CCE", "Ayat Hillbottom", "Ayat Grand Mall"],
+      "primaryColor": "#7B1E1E",
+      "accentColor": "#c0392b",
+      "projects": ["Ayat CMC Residential", "Ayat CCE", "Ayat Hillbottom", "Ayat Grand Mall"],
       "website": "https://ayatrealestate.com/",
       "contact": {
-        "phone": "+251 912 216 089",
-        "address": "Yeka, Guinea Conarky Street, Addis Ababa"
+        "phone": "+251 976 606 060",
+        "address": "CMC, behind Michael Church, Addis Ababa"
       }
     },
     {
@@ -74,8 +84,9 @@
       "path": "./temer/",
       "logo": "./temer/project/temerlogo.png",
       "primaryColor": "#22c55e",
+      "accentColor": "#4ade80",
       "projects": ["Temer Tower"],
-      "website": "https://temerrealestate.com/",
+      "website": "https://temerrealestate.com",
       "contact": {
         "phone": "+251 911 111 111",
         "address": "Addis Ababa, Ethiopia"
